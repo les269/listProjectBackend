@@ -115,7 +115,13 @@ public class Global {
         EQUALS,
         NOT_EQUALS,
         MATCHES,
-        NOT_MATCHES
+        NOT_MATCHES,
+        GREATER_THAN_OR_EQUAL,
+        LESS_THAN_OR_EQUAL
+    }
+
+    public enum DatasetFilterMatchMode {
+        ALL, ANY
     }
 
     public enum ValuePipelineType {
