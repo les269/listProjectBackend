@@ -60,7 +60,7 @@ argument-hint: "Describe what you want to create (e.g. new table + CRUD for xxx)
 
 ### 現有 Dynamic DB 表格
 
-`theme_header`, `theme_custom_value`, `theme_top_custom_value`, `theme_item`, `theme_item_map`, `share_tag`, `share_tag_value`, `share_tag_map`, `api_config`, `scrapy_config`, `group_dataset_data`, `group_dataset`, `dataset`, `dataset_data`, `replace_value_map`, `scrapy_pagination`, `theme_hidden`, `cookie_list`, `cookie_list_map`, `spider_config`, `spider_mapping`, `spider_item`
+`theme_header`, `theme_custom_value`, `theme_top_custom_value`, `theme_item`, `theme_item_map`, `share_tag`, `share_tag_value`, `share_tag_map`, `api_config`, `group_dataset_data`, `group_dataset`, `dataset`, `dataset_data`, `replace_value_map`, `theme_hidden`, `cookie_list`, `cookie_list_map`, `spider_config`, `spider_mapping`, `spider_item`
 
 ---
 

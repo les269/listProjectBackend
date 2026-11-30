@@ -53,10 +53,6 @@ public class Global {
         }
     }
 
-    public enum ScrapyPageType {
-        redirect, scrapyData
-    }
-
     public enum DatasetConfigType {
         file, folder, all, text, pagination
     }
@@ -69,9 +65,8 @@ public class Global {
         string, stringArray, number, date, jsonObject, jsonArray
     }
 
-    // TODO 在完成全面轉移後移除scrapy
     public enum GroupDatasetConfigType {
-        spider, api, scrapy
+        spider, api
     }
 
     public enum OpenWindowTargetType {

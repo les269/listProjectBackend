@@ -95,16 +95,6 @@ create TABLE IF NOT EXISTS api_request_config (
     PRIMARY KEY (api_id)
 );
 
-create TABLE IF NOT EXISTS scrapy_config (
-    name TEXT PRIMARY KEY,
-    param_size INTEGER NOT NULL DEFAULT 1,
-    data TEXT NOT NULL,
-    test_json TEXT,
-    test_url TEXT,
-    created_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 create TABLE IF NOT EXISTS group_dataset_data (
     group_name TEXT NOT NULL,
     prime_value TEXT NOT NULL,

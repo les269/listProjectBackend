@@ -1,6 +1,6 @@
 # API 參考文件
 
-本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **179 個 API、29 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
+本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **160 個 API、27 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
 
 ## 基本資訊
 
@@ -19,7 +19,6 @@
 - [連線設定](#connection)：12 個 API
 - [資料集](#dataset)：26 個 API
 - [檔案與磁碟](#file)：9 個 API
-- [Scrapy 擷取](#scrapy)：19 個 API
 - [共用標籤](#share)：9 個 API
 - [Spider 爬蟲與瀏覽器驗證](#spider)：42 個 API
 - [主題](#theme)：28 個 API
@@ -177,6 +176,12 @@
 分頁的判斷規則與一般刷新相同），或被過濾條件排除，則從清單移除並回傳 `{}`。
 file／folder 來源路徑不存在時不更新清單。開啟群組自動下載時，只下載這一筆的圖片。
 
+`DatasetConfig.type = "pagination"` 的來源為 SpiderPagination：`spiderPaginationId` 指定
+`spider_pagination_data` 的分頁設定，以 `dataId` 為主鍵（同一 dataId 出現在多個 groupId 時取第一筆）；
+`urlKey`（普通 key 或 JSONPath）從該筆 `data` 讀取詳細頁 URL，有值時以 URL 執行預設 Spider 並寫入
+`__item_url`，空白或取不到時改以主鍵執行。Dataset 刷新只讀取已儲存的分頁資料，不會執行分頁爬蟲；
+請先呼叫 `POST /api/spider/execute-pagination`。舊欄位 `scrapyPagination` 已移除，讀取時忽略。
+
 Dataset 過濾、群組共用欄位與群組刷新見 [群組管理 Dataset](group-dataset-filter.md)。
 
 ### GroupDatasetController
@@ -242,43 +247,6 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
 | --- | --- | --- | --- | --- |
 | GET | `/api/proxy-image` | 查詢資料 (`getImage`) | `Query: url: String` | `ResponseEntity<byte[]>` |
-
-<a id="scrapy"></a>
-
-## Scrapy 擷取
-
-### ScrapyController
-
-[Controller 原始碼](../src/main/java/com/lsb/listProjectBackend/controller/scrapy/ScrapyController.java)
-
-| 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/scrapy/get` | 查詢資料 (`getConfig`) | `Query: name: String` | `ScrapyConfigTO` |
-| GET | `/api/scrapy/exist` | 檢查是否存在 (`existConfig`) | `Query: name: String` | `boolean` |
-| GET | `/api/scrapy/all` | 查詢清單 (`getAllConfig`) | 無 | `List<ScrapyConfigTO>` |
-| GET | `/api/scrapy/allName` | 查詢清單 (`getAllName`) | 無 | `List<String>` |
-| POST | `/api/scrapy/by-name-list` | 查詢資料 (`getByNameList`) | `Body: nameList: List<String>` | `List<ScrapyConfigTO>` |
-| POST | `/api/scrapy/update` | 儲存或更新 (`updateConfig`) | `Body: req: ScrapyConfigTO` | `void` |
-| DELETE | `/api/scrapy/delete` | 刪除資料 (`deleteConfig`) | `Query: name: String` | `void` |
-| POST | `/api/scrapy/test/html` | 測試設定 (`testHtml`) | `Body: req: ScrapyTestTO` | `Map<String, Object>` |
-| POST | `/api/scrapy/test/json` | 測試設定 (`testJson`) | `Body: req: ScrapyTestTO` | `Map<String, Object>` |
-| POST | `/api/scrapy/test/url` | 測試設定 (`testUrl`) | `Body: req: ScrapyTestTO` | `Map<String, Object>` |
-| POST | `/api/scrapy/use-json` | scrapyByJson (`scrapyByJson`) | `Body: req: ScrapyReqTO` | `Map<String, Object>` |
-| POST | `/api/scrapy/use-url` | scrapyByUrl (`scrapyByUrl`) | `Body: req: ScrapyReqTO` | `Map<String, Object>` |
-
-### ScrapyPaginationController
-
-[Controller 原始碼](../src/main/java/com/lsb/listProjectBackend/controller/scrapy/ScrapyPaginationController.java)
-
-| 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
-| --- | --- | --- | --- | --- |
-| GET | `/api/scrapy-pagination/get` | 查詢資料 (`get`) | `Query: name: String` | `ScrapyPaginationTO` |
-| GET | `/api/scrapy-pagination/exist` | 檢查是否存在 (`exist`) | `Query: name: String` | `boolean` |
-| GET | `/api/scrapy-pagination/all` | 查詢清單 (`getAll`) | 無 | `List<ScrapyPaginationTO>` |
-| POST | `/api/scrapy-pagination/update` | 儲存或更新 (`update`) | `Body: req: ScrapyPaginationTO` | `void` |
-| DELETE | `/api/scrapy-pagination/delete` | 刪除資料 (`delete`) | `Query: name: String` | `void` |
-| POST | `/api/scrapy-pagination/test/html` | 測試設定 (`testHtml`) | `Body: req: ScrapyPaginationTestTO` | `Map<String, Object>` |
-| GET | `/api/scrapy-pagination/update-redirect-data` | 儲存或更新 (`updateRedirectData`) | `Query: name: String` | `ScrapyPaginationTO` |
 
 <a id="share"></a>
 
@@ -471,7 +439,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `POST /api/spider/preview-extraction-with-file` 使用 `multipart/form-data`，包含二進位 `file` 與 JSON `setting`（`SpiderItemTO`，此 part 使用 `application/json`）。
 - `POST /api/api-config/singalCallApi` 保留現有拼字；本文為 `{"apiId":"example","json":{"id":"123"}}`。`json` 提供儲存設定的模板代入資料；詳見 [API request 設定](api-request-config.md)。
 - `POST /api/api-config/delete` 仍以 JSON Body 傳入設定物件；並非 DELETE 或 Query 參數。
-- `GET /api/dataset/refresh`、`GET /api/group-dataset/refresh`、`GET /api/disk/refresh` 與 `GET /api/scrapy-pagination/update-redirect-data` 具有更新行為；請依實際用途呼叫。
+- `GET /api/dataset/refresh`、`GET /api/group-dataset/refresh`與 `GET /api/disk/refresh` 具有更新行為；請依實際用途呼叫。
 - 檔案移動、開啟目錄與瀏覽器視窗操作發生在後端電腦。`/api/file/delete` 嘗試移至垃圾桶；非本地 UNC 路徑會被拒絕。
 - `GET /api/proxy-image` 成功回傳圖片位元組，Content-Type 為 `image/jpeg`，快取一天；失敗回傳 HTTP 400。
 - `GET /api/sys/is-alive` 成功為 HTTP 200；資料庫不可用為 503。`POST /api/sys/refresh-dynamic-datasource` 失敗為 500。
@@ -515,11 +483,6 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/list-project-backend/
 - [HeadersMapTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HeadersMapTO.java)
 - [HeadersTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HeadersTO.java)
 - [ReplaceValueMapTO](../src/main/java/com/lsb/listProjectBackend/domain/common/ReplaceValueMapTO.java)
-- [ScrapyConfigTO](../src/main/java/com/lsb/listProjectBackend/domain/scrapy/ScrapyConfigTO.java)
-- [ScrapyPaginationTestTO](../src/main/java/com/lsb/listProjectBackend/domain/scrapy/ScrapyPaginationTestTO.java)
-- [ScrapyPaginationTO](../src/main/java/com/lsb/listProjectBackend/domain/scrapy/ScrapyPaginationTO.java)
-- [ScrapyReqTO](../src/main/java/com/lsb/listProjectBackend/domain/scrapy/ScrapyReqTO.java)
-- [ScrapyTestTO](../src/main/java/com/lsb/listProjectBackend/domain/scrapy/ScrapyTestTO.java)
 - [SettingTO](../src/main/java/com/lsb/listProjectBackend/domain/common/SettingTO.java)
 - [ShareTagTO](../src/main/java/com/lsb/listProjectBackend/domain/share/ShareTagTO.java)
 - [ShareTagValueDeleteListTO](../src/main/java/com/lsb/listProjectBackend/domain/share/ShareTagValueDeleteListTO.java)

@@ -37,7 +37,7 @@ This is the key concept. Full write-up: [spec/dynamic-datasource.md](spec/dynami
 
 ### Layering
 
-Each feature (`common`, `connection`, `dataset`, `file`, `scrapy`, `search`, `share`, `spider`, `theme`) has a matching subpackage in every layer: `controller/<f>`, `service/<f>` (interface and `*ServiceImpl` side by side; the `service/impl/` path in the copilot instructions is outdated), `domain/<f>` (`*TO` DTOs), `mapper/<f>`, `entity/dynamic/<f>`, `repository/dynamic/<f>`.
+Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spider`, `theme`) has a matching subpackage in every layer: `controller/<f>`, `service/<f>` (interface and `*ServiceImpl` side by side; the `service/impl/` path in the copilot instructions is outdated), `domain/<f>` (`*TO` DTOs), `mapper/<f>`, `entity/dynamic/<f>`, `repository/dynamic/<f>`.
 
 - Mappers: `@Mapper(config = SpringAndIgnoreUnmappedMapperConfig.class)`. Keep all entity↔TO mapping in MapStruct.
 - Repositories use `nativeQuery = true` `@Query` methods. JSON columns use `@JdbcTypeCode(SqlTypes.JSON)`. Enums are stored with `@Enumerated(EnumType.STRING)` and defined in `utils/Global.java`, which also holds shared constants.

@@ -75,24 +75,37 @@ file、folder、text 來源以主鍵參數執行；pagination 來源使用目標
 兩種資料庫都將這份設定存放在 `group_dataset.config` 的 JSON 中，無須新增欄位
 或修改資料表。既有 JSON 必須先完成來源對應與遷移；目前尚無自動轉換機制。
 
-目前 enum 仍保留 `scrapy`，但群組模型已沒有 `groupDatasetScrapyList`，
-Dataset 刷新只會從 `type: "spider"` 選取預設爬蟲，不能視為相容讀取舊設定。
+Scrapy 功能（`/api/scrapy/*`、`/api/scrapy-pagination/*`、`scrapy_config`、
+`scrapy_pagination`）已移除，`GroupDatasetConfigType` 只剩 `spider` 與 `api`。
+仍含 `type: "scrapy"` 的群組設定會無法讀取，需先執行遷移。
 Scrapy 的 `name` 指向 `scrapy_config`，Spider 的 `spiderId` 指向另一張表，
 不可直接替換 JSON 鍵名或假設識別值相同。升級既有群組時：
 
 1. 備份既有 dynamic 資料庫，另存每個群組的舊來源、標籤、排序、預設與顯示選項，
-   建立 Scrapy 名稱到 Spider ID 的明確對照。目前工作目錄沒有先前文件所稱的
-   `group-dataset-spider-sqlite.sql`／`group-dataset-spider-postgresql.sql`，
-   尚不能宣稱兩種資料庫的遷移已完成。無法對應的來源須保留備份並列為待處理，
-   不應直接清空舊清單後視為完成遷移。
-2. 啟動新版後端，建立或確認對應的 SpiderConfig 與 SpiderItem。
-3. 將選定的 Spider ID、標籤、排序與顯示選項填入 `groupDatasetSpiderList`，
-   設定預設項目，並將 `type` 改為 `"spider"`。
-4. 呼叫 update API，再讀取群組確認設定；驗證資料集刷新。
+   建立 Scrapy 名稱到 Spider ID 的明確對照。無法對應的來源須保留備份並列為待處理。
+2. 依資料庫執行 [`docs/migrations/group-dataset-spider-sqlite.sql`](migrations/group-dataset-spider-sqlite.sql)
+   或 [`group-dataset-spider-postgresql.sql`](migrations/group-dataset-spider-postgresql.sql)：
+   `type: "scrapy"` 改為 `"spider"`、移除 `groupDatasetScrapyList`，未有
+   `groupDatasetSpiderList` 時補空陣列，其他設定保留；可重複執行。
+3. 啟動新版後端，建立或確認對應的 SpiderConfig 與 SpiderItem。
+4. 將選定的 Spider ID、標籤、排序與顯示選項填入 `groupDatasetSpiderList`，設定預設項目。
+5. 呼叫 update API，再讀取群組確認設定；驗證資料集刷新。
 
-本次不自動轉換既有 Scrapy 的抽取規則，也不修改本機資料庫。
-`DatasetConfig.scrapyPagination` 仍使用原有分頁來源；SpiderPagination 來源切換
-不包含在這次 GroupDataset 設定調整中。
+不自動轉換既有 Scrapy 的抽取規則。確認不再需要舊資料後，可手動執行
+[`remove-scrapy-tables.sql`](migrations/remove-scrapy-tables.sql) 刪除兩張舊表（啟動時不會執行）。
+
+## 分頁 Dataset 來源
+
+`DatasetConfig.scrapyPagination` 已移除（舊 JSON 讀取時忽略），pagination 類型改用
+SpiderPagination：
+
+- `spiderPaginationId`：讀取 `spider_pagination_data`，以 `dataId` 為主鍵；同一 dataId
+  出現在多個 groupId 時保留第一筆。未設定時沒有來源資料。
+- `urlKey`：普通 key 或 JSONPath，從分頁資料的 `data` 讀取詳細頁 URL（單元素列表取該元素）。
+  有值時以 URL 執行預設 Spider，並寫入 `__item_url`；空白或取不到時改以主鍵執行。
+- Dataset 刷新只查詢一次已儲存的分頁資料，不會觸發分頁爬蟲；資料需先由
+  `POST /api/spider/execute-pagination` 產生。舊 `scrapyPagination` 名稱無法自動對應，
+  需重新設定這兩個欄位。
 
 ## 2026-11-25 前端交接核對結果
 

@@ -23,7 +23,9 @@ import com.lsb.listProjectBackend.repository.dynamic.dataset.DatasetRepository;
 import com.lsb.listProjectBackend.repository.dynamic.dataset.GroupDatasetDataRepository;
 import com.lsb.listProjectBackend.repository.dynamic.dataset.GroupDatasetRepository;
 import com.lsb.listProjectBackend.service.file.ImageService;
-import com.lsb.listProjectBackend.service.scrapy.ScrapyPaginationService;
+import com.lsb.listProjectBackend.repository.dynamic.spider.SpiderPaginationDataRepository;
+import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationData;
+import com.lsb.listProjectBackend.utils.JsonUtils;
 import com.jayway.jsonpath.JsonPath;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionCondition;
 import com.lsb.listProjectBackend.utils.ConditionUtils;
@@ -50,7 +52,7 @@ public class DatasetServiceImpl implements DatasetService {
     private final GroupDatasetRepository groupDatasetRepository;
     private final GroupDatasetService groupDatasetService;
     private final SpiderService spiderService;
-    private final ScrapyPaginationService scrapyPaginationService;
+    private final SpiderPaginationDataRepository spiderPaginationDataRepository;
     private final DatasetDataRepository datasetDataRepository;
     private final ImageService imageService;
 
@@ -119,7 +121,7 @@ public class DatasetServiceImpl implements DatasetService {
         }
 
         endTime = System.currentTimeMillis();
-        System.out.println("scrapy time: " + (endTime - startTime) + " ms");
+        System.out.println("spider time: " + (endTime - startTime) + " ms");
         startTime = System.currentTimeMillis();
         // 下載圖片
         doDownloadImage(groupName);
@@ -253,12 +255,8 @@ public class DatasetServiceImpl implements DatasetService {
                     .map(file -> Map.of(primeKey, file));
             case text -> Utils.textToList(datasetConfig.getScrapyText(), ",").stream()
                     .anyMatch(x -> primeKey.equals(x.getFirst())) ? Optional.of(Map.of()) : Optional.empty();
-            case pagination -> {
-                var pagination = scrapyPaginationService.get(datasetConfig.getScrapyPagination());
-                Map<String, String> keys = pagination == null || pagination.config() == null
-                        ? null : pagination.config().getKeyRedirectUrlMap();
-                yield keys != null && keys.containsKey(primeKey) ? Optional.of(Map.of()) : Optional.empty();
-            }
+            case pagination -> getPaginationKeyUrlMap(datasetConfig).containsKey(primeKey)
+                    ? Optional.of(Map.of()) : Optional.empty();
             case all -> Optional.of(Map.of());
         };
     }
@@ -342,16 +340,12 @@ public class DatasetServiceImpl implements DatasetService {
                     .filter(x -> firstTextSet.contains(x.getPrimeValue()))
                     .toList());
         } else if (type == Global.DatasetConfigType.pagination) {
-            if (scrapyPaginationService.checkForUpdate(datasetConfig.getScrapyPagination())) {
-                scrapyPaginationService.updateRedirectData(datasetConfig.getScrapyPagination());
-            }
-            var to = scrapyPaginationService.get(datasetConfig.getScrapyPagination());
-            Map<String, String> keyRedirectUrlMap = to.config().getKeyRedirectUrlMap();
-            Set<String> keys = keyRedirectUrlMap.keySet();
-            // 過濾未獲取過的資料
-            targetList = keyRedirectUrlMap.entrySet().stream()
+            Map<String, String> keyUrlMap = getPaginationKeyUrlMap(datasetConfig);
+            Set<String> keys = keyUrlMap.keySet();
+            // 過濾未獲取過的資料；有 URL 時為 [主鍵, URL]，否則只有 [主鍵]
+            targetList = keyUrlMap.entrySet().stream()
                     .filter(x -> !primeValueSet.contains(x.getKey()))
-                    .map(x -> List.of(x.getKey(), x.getValue()))
+                    .map(x -> x.getValue() == null ? List.of(x.getKey()) : List.of(x.getKey(), x.getValue()))
                     .toList();
             // 過濾已經取得的資料
             groupDatasetDataList.addAll(allGroupDatasetDataList.stream()
@@ -369,8 +363,7 @@ public class DatasetServiceImpl implements DatasetService {
 
             String spiderId = spider.getSpiderId();
             var requests = targetList.stream()
-                    .map(target -> new SpiderReqTO(spiderId,
-                            type == Global.DatasetConfigType.pagination ? target.getLast() : null, target))
+                    .map(target -> new SpiderReqTO(spiderId, paginationUrl(type, target), target))
                     .toList();
             List<String> spiderResults = spiderService.executeBatch(spiderId, requests);
 
@@ -381,8 +374,9 @@ public class DatasetServiceImpl implements DatasetService {
                         new TypeReference<Map<String, Object>>() {});
 
                 spiderResult.put(groupDatasetConfig.getByKey(), target.getFirst());
-                if (type == Global.DatasetConfigType.pagination) {
-                    spiderResult.put("__item_url", target.getLast());
+                String itemUrl = paginationUrl(type, target);
+                if (itemUrl != null) {
+                    spiderResult.put("__item_url", itemUrl);
                 }
                 GroupDatasetData groupDatasetData = new GroupDatasetData();
                 groupDatasetData.setGroupName(groupName);
@@ -399,6 +393,46 @@ public class DatasetServiceImpl implements DatasetService {
         datasetData.setDatasetName(datasetName);
         datasetData.setData(buildDatasetRows(groupDatasetDataList, datasetConfig, config, fileByName));
         datasetDataRepository.save(datasetData);
+    }
+
+    /** pagination 目標為 [主鍵, URL] 時回傳 URL；其他情況回傳 null（改以主鍵執行）。 */
+    private static String paginationUrl(Global.DatasetConfigType type, List<String> target) {
+        return type == Global.DatasetConfigType.pagination && target.size() > 1 ? target.getLast() : null;
+    }
+
+    /**
+     * 讀取 SpiderPagination 已儲存的資料，回傳 dataId → 詳細頁 URL（未設定 urlKey 或取不到時為 null）。
+     * 只查詢一次資料庫，之後皆為記憶體處理；同一 dataId 出現在多個 groupId 時保留第一筆。
+     * 不會觸發分頁爬蟲，資料需先由 {@code /api/spider/execute-pagination} 產生。
+     */
+    private Map<String, String> getPaginationKeyUrlMap(DatasetConfig datasetConfig) {
+        String spiderPaginationId = datasetConfig.getSpiderPaginationId();
+        if (Utils.isBlank(spiderPaginationId)) {
+            return Map.of();
+        }
+        List<SpiderPaginationData> rows = spiderPaginationDataRepository
+                .findAllBySpiderPaginationId(spiderPaginationId);
+        String urlKey = datasetConfig.getUrlKey();
+        Map<String, String> result = new LinkedHashMap<>();
+        for (SpiderPaginationData row : rows) {
+            if (Utils.isBlank(row.getDataId()) || result.containsKey(row.getDataId())) {
+                continue;
+            }
+            result.put(row.getDataId(), readPaginationUrl(row.getData(), urlKey));
+        }
+        return result;
+    }
+
+    private static String readPaginationUrl(Map<String, Object> data, String urlKey) {
+        if (Utils.isBlank(urlKey) || data == null) {
+            return null;
+        }
+        Object value = JsonUtils.getValueOrNull(JsonPath.parse(data), urlKey);
+        if (value instanceof List<?> list) {
+            value = list.size() == 1 ? list.getFirst() : null;
+        }
+        String url = value == null ? null : value.toString();
+        return Utils.isBlank(url) ? null : url;
     }
 
     private DatasetData buildAllTypeDatasetData(Dataset dataset, GroupDatasetConfig groupConfig,

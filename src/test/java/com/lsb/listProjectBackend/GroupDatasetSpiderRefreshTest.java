@@ -5,6 +5,8 @@ import com.lsb.listProjectBackend.domain.spider.SpiderReqTO;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.*;
 import com.lsb.listProjectBackend.mapper.dataset.GroupDatasetDataMapper;
 import com.lsb.listProjectBackend.repository.dynamic.dataset.*;
+import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationData;
+import com.lsb.listProjectBackend.repository.dynamic.spider.SpiderPaginationDataRepository;
 import com.lsb.listProjectBackend.service.dataset.*;
 import com.lsb.listProjectBackend.service.spider.SpiderService;
 import com.lsb.listProjectBackend.service.file.ImageService;
@@ -32,8 +34,9 @@ class GroupDatasetSpiderRefreshTest {
     private final SpiderService spiders = mock(SpiderService.class);
     private final GroupDatasetDataMapper copies = mock(GroupDatasetDataMapper.class);
     private final ImageService images = mock(ImageService.class);
+    private final SpiderPaginationDataRepository paginationRows = mock(SpiderPaginationDataRepository.class);
     private final DatasetServiceImpl service = new DatasetServiceImpl(datasets, rows, groups, groupService,
-            spiders, null, datasetRows, images, null, null, copies);
+            spiders, paginationRows, datasetRows, images, null, null, copies);
     private final GroupDatasetConfig config = new GroupDatasetConfig();
 
     @BeforeEach
@@ -158,6 +161,49 @@ class GroupDatasetSpiderRefreshTest {
         assertEquals(List.of("one", "two"), values.stream().map(GroupDatasetData::getPrimeValue).toList());
         assertEquals(Map.of("id", "one"), values.getFirst().getJson());
         assertEquals("Second", values.getLast().getJson().get("title"));
+    }
+
+    @Test
+    void paginationUsesSpiderPaginationDataIdAndUrlKey() throws Exception {
+        var datasetConfig = datasets.findById("dataset").orElseThrow().getConfig();
+        datasetConfig.setType(Global.DatasetConfigType.pagination);
+        datasetConfig.setSpiderPaginationId("list");
+        datasetConfig.setUrlKey("$.link");
+        var existing = row("old", Map.of("id", "old", "title", "Old"));
+        when(rows.findByGroupName("group")).thenReturn(List.of(existing));
+        when(paginationRows.findAllBySpiderPaginationId("list")).thenReturn(List.of(
+                paginationRow("2024", "old", Map.of("link", "https://example.test/old")),
+                paginationRow("2024", "new", Map.of("link", List.of("https://example.test/new"))),
+                paginationRow("2025", "new", Map.of("link", "https://example.test/duplicate")),
+                paginationRow("2025", "nolink", Map.of())));
+        var requests = List.of(
+                new SpiderReqTO("detail", "https://example.test/new", List.of("new", "https://example.test/new")),
+                new SpiderReqTO("detail", null, List.of("nolink")));
+        when(spiders.executeBatch("detail", requests)).thenReturn(List.of("{\"title\":\"New\"}", "{}"));
+
+        service.refreshData("dataset");
+
+        verify(paginationRows, times(1)).findAllBySpiderPaginationId("list");
+        var saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(rows).saveAll(saved.capture());
+        var values = new ArrayList<GroupDatasetData>();
+        saved.getValue().forEach(value -> values.add((GroupDatasetData) value));
+        assertEquals(List.of("new", "nolink"), values.stream().map(GroupDatasetData::getPrimeValue).toList());
+        assertEquals("https://example.test/new", values.getFirst().getJson().get("__item_url"));
+        assertFalse(values.getLast().getJson().containsKey("__item_url"));
+        assertEquals(List.of("old", "new", "nolink"),
+                savedData().stream().map(item -> item.get("id")).toList());
+    }
+
+    @Test
+    void paginationWithoutSpiderPaginationIdHasNoSource() throws Exception {
+        var datasetConfig = datasets.findById("dataset").orElseThrow().getConfig();
+        datasetConfig.setType(Global.DatasetConfigType.pagination);
+
+        service.refreshData("dataset");
+
+        verifyNoInteractions(paginationRows, spiders);
+        assertTrue(savedData().isEmpty());
     }
 
     @Test
@@ -365,6 +411,15 @@ class GroupDatasetSpiderRefreshTest {
         var saved = ArgumentCaptor.forClass(DatasetData.class);
         verify(datasetRows).save(saved.capture());
         return saved.getValue().getData();
+    }
+
+    private SpiderPaginationData paginationRow(String groupId, String dataId, Map<String, Object> data) {
+        var row = new SpiderPaginationData();
+        row.setSpiderPaginationId("list");
+        row.setGroupId(groupId);
+        row.setDataId(dataId);
+        row.setData(new LinkedHashMap<>(data));
+        return row;
     }
 
     private GroupDatasetData row(String key, Map<String, Object> json) {
