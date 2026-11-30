@@ -86,7 +86,7 @@ tasks.register<Copy>("deploy") {
     description = "測試通過後將 WAR 複製到 Tomcat 的 webapps 目錄"
     dependsOn("test")
     from(tasks.bootWar.flatMap { it.archiveFile })
-    into("C:/code/apache-tomcat/webapps")
+    into("C:/code/listProjectBackend-tomcat")
 }
 
 val deployDir = "C:/code/listProjectBackend-tomcat"
