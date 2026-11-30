@@ -39,7 +39,7 @@
 `imageByKey` 為圖片 URL 的頂層欄位名稱，`imageSaveFolder` 為既有的圖片儲存目錄。
 同群組的 Dataset 共用這三項設定。仍由 Dataset 的一般刷新在資料處理完成後觸發，
 掃描整個群組，沿用主鍵作為檔名、已存在檔案略過及 `__image_referer` 的行為。
-單獨刷新群組與 `quick-refresh` 不會新增圖片下載步驟。
+單獨刷新群組不會新增圖片下載步驟；`quick-refresh` 只檢查並下載被刷新那一筆的圖片。
 
 舊資料移轉：升級前先保留各 Dataset 原本的 `autoImageDownload`、`imageByKey`，
 將選定設定填入對應群組，再透過 `POST /api/group-dataset/update` 儲存完整群組設定。

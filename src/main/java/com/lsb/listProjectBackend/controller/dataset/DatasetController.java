@@ -52,6 +52,16 @@ public class DatasetController {
         datasetService.refreshData(name);
     }
 
+    @GetMapping("/group")
+    List<DatasetTO> getDatasetListByGroup(@RequestParam("groupName") String groupName) {
+        return datasetService.getDatasetListByGroup(groupName);
+    }
+
+    @GetMapping("/group/refresh")
+    List<String> refreshDataByGroup(@RequestParam("groupName") String groupName) throws Exception {
+        return datasetService.refreshDataByGroup(groupName);
+    }
+
     @PostMapping("/name-list/refresh")
     void refreshDataByNameList(@RequestBody List<String> nameList) throws Exception {
         for (var name : nameList.stream().distinct().toList()) {

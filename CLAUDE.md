@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+一律使用繁體中文回復
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Spring Boot 4 / Java 21 backend for the [list-project-angular](https://github.com/les269/list-project-angular) frontend. `AGENTS.md` and `.github/copilot-instructions.md` hold the full conventions; the essentials are below.
+
+## Commands
+
+Gradle (Kotlin DSL) is the active build. Ignore `pom.xml.bak`, `mvnw*`, `target/`, and the Maven/Spring Boot 3 references in `README.md` and the copilot instructions.
+
+```powershell
+.\gradlew.bat build                                        # compile + test + package
+.\gradlew.bat test                                         # all tests
+.\gradlew.bat test --tests '*ApiRequestConfigContractTest' # single class
+.\gradlew.bat test --tests '*SpiderMappingServiceTest.someMethod'  # single method
+.\gradlew.bat bootRun                                      # http://localhost:8081/list-project-backend
+.\gradlew.bat bootWar                                      # build/libs/list-project-backend.war
+.\gradlew.bat installPlaywrightChromium                    # Playwright's bundled Chromium
+```
+
+No lint/format task exists. Swagger UI is provided by springdoc (see `docs/openapi.md`). Playwright smoke tests (`PlaywrightBrowserSmokeTest`) only run with Google Chrome installed and `$env:PLAYWRIGHT_SMOKE_TEST='true'`.
+
+## Architecture
+
+### Two databases, routed at runtime
+
+This is the key concept. Full write-up: [spec/dynamic-datasource.md](spec/dynamic-datasource.md).
+
+- **Local DB** (SQLite, fixed): system settings only — `setting`, `database_config`, `disk`. Schema in `src/main/resources/local.sql`. Entities/repos under `entity/local`, `repository/local`. Configured by `config/LocalDataSourceConfig`.
+- **Dynamic DB** (SQLite or PostgreSQL): all business data. Which DB is chosen per call from `setting.current_dynamic_database`, which points at a row in `database_config`. Entities/repos under `entity/dynamic`, `repository/dynamic`.
+- Routing lives in `config/datasource/`: `DynamicDatabaseAspect` intercepts `@UseDynamic`/`@UseDynamicTx`, reads the current key from the local DB, and stores it in `DynamicDataSourceContextHolder` (a ThreadLocal with a nesting depth counter). `DynamicRoutingDataSource` reads that key. `DynamicDataSourceRefresher` rebuilds the target DataSources from `database_config`.
+- **Rules:**
+  - Every ServiceImpl that touches dynamic repositories must have `@UseDynamic` at class level. Without it, the call goes to the default data source.
+  - For writes that need a transaction, use `@UseDynamicTx`. A plain `@Transactional` binds to `localTransactionManager`, and dynamic repositories will not join it.
+- Schemas are applied at startup by `config/DatabaseInitializer` using `CREATE TABLE IF NOT EXISTS` scripts. Business tables are defined twice: `dynamic.sql` (SQLite) and `dynamic-postgresql.sql`. **Keep both in sync.** The initializer splits scripts on `;`, so do not put semicolons inside statements. Changes to existing columns need a migration script in `docs/migrations/` and coverage in `DatabaseInitializerMigrationTest`.
+
+### Layering
+
+Each feature (`common`, `connection`, `dataset`, `file`, `scrapy`, `search`, `share`, `spider`, `theme`) has a matching subpackage in every layer: `controller/<f>`, `service/<f>` (interface and `*ServiceImpl` side by side; the `service/impl/` path in the copilot instructions is outdated), `domain/<f>` (`*TO` DTOs), `mapper/<f>`, `entity/dynamic/<f>`, `repository/dynamic/<f>`.
+
+- Mappers: `@Mapper(config = SpringAndIgnoreUnmappedMapperConfig.class)`. Keep all entity↔TO mapping in MapStruct.
+- Repositories use `nativeQuery = true` `@Query` methods. JSON columns use `@JdbcTypeCode(SqlTypes.JSON)`. Enums are stored with `@Enumerated(EnumType.STRING)` and defined in `utils/Global.java`, which also holds shared constants.
+- Controllers: `@CrossOrigin("*") @RestController @RequestMapping("api")`, with routes like `/api/foo-bar/all`, `/api/foo-bar?id=`, `POST /api/foo-bar/update`, `DELETE /api/foo-bar/delete?id=`, `/api/foo-bar/in-use?id=`.
+- Injection is by constructor only (`@RequiredArgsConstructor` + `private final`).
+
+### Spider / scraping
+
+`service/spider` is the largest subsystem.
+
+- `SpiderExecutionService` fetches pages: JSoup for HTML and Playwright for pages that need a browser.
+- `ExtractionRuleService` and `utils/ValuePipelineUtils` extract values with CSS selectors or JsonPath, then pass them through transform pipelines (replace-value maps, OpenCC Chinese conversion).
+- The pagination services (`SpiderPagination*`) and browser verification (`BrowserVerification*`, `.browser-verification/`) handle multi-page and anti-bot flows.
+- Group datasets (`service/dataset`) feed spider results into datasets.
+- See `docs/` for behavior contracts: `group-dataset-spider.md`, `spider-pagination.md`, `replace-value-map-pipeline.md`, `extract-objects.md`, `api-request-config.md`.
+
+## Mandatory rule: no DB access inside loops
+
+Never run DB operations inside any loop construct. This covers `for`/enhanced `for`/`while`/`do-while`, `forEach`, and Stream (including parallel) callbacks. It also covers methods called from a loop that hit the DB indirectly, and JPA lazy loading. Do not put queries in a loop's init, condition, or source expression either (e.g. `for (var x : repo.findAll())`). Query everything before the loop and iterate over in-memory data. Collect inserts, updates, and deletes, then apply them in one batch after the loop (`saveAll`, `deleteAll…`, `IN (...)` queries).
+
+## Other conventions
+
+- Commits use prefixes `feat:` / `refactor:` / `test:` / `chore:`, usually with Traditional Chinese descriptions.
+- Update `docs/` (e.g. `docs/api-reference.md`) when API contracts change.
+- Tests (JUnit 5, Spring Boot Test, Mockito) must not depend on developer databases or external services.
+- `application.yml` hardcodes a machine-specific SQLite path (`C:/code/CI-CD/tempdata/...`). Override it locally, and never commit local DB files or browser profiles.

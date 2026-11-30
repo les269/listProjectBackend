@@ -120,10 +120,6 @@ public class Global {
         LESS_THAN_OR_EQUAL
     }
 
-    public enum DatasetFilterMatchMode {
-        ALL, ANY
-    }
-
     public enum ValuePipelineType {
         REPLACE_VALUE_MAP,
         FIXED_VALUE,

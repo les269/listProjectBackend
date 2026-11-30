@@ -5,6 +5,7 @@ import com.lsb.listProjectBackend.domain.dataset.*;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.Dataset;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.DatasetConfig;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.DatasetData;
+import com.lsb.listProjectBackend.entity.dynamic.dataset.DatasetField;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.GroupDataset;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.GroupDatasetConfig;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.GroupDatasetData;
@@ -23,6 +24,9 @@ import com.lsb.listProjectBackend.repository.dynamic.dataset.GroupDatasetDataRep
 import com.lsb.listProjectBackend.repository.dynamic.dataset.GroupDatasetRepository;
 import com.lsb.listProjectBackend.service.file.ImageService;
 import com.lsb.listProjectBackend.service.scrapy.ScrapyPaginationService;
+import com.jayway.jsonpath.JsonPath;
+import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionCondition;
+import com.lsb.listProjectBackend.utils.ConditionUtils;
 import com.lsb.listProjectBackend.utils.Global;
 import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +60,11 @@ public class DatasetServiceImpl implements DatasetService {
 
     public List<DatasetTO> getAllDataset() {
         return datasetMapper.toDomainList(datasetRepository.findAll());
+    }
+
+    @Override
+    public List<DatasetTO> getDatasetListByGroup(String groupName) {
+        return datasetMapper.toDomainList(datasetRepository.findByGroupName(groupName));
     }
 
     public void updateDataset(DatasetTO req) {
@@ -103,13 +112,8 @@ public class DatasetServiceImpl implements DatasetService {
         switch (configDatasetType) {
             case all -> {
                 var groupConfig = getGroupDatasetConfig(groupName);
-                var data = groupDatasetDataRepository.findByGroupName(groupName)
-                        .stream()
-                        .map(row -> datasetRowJson(row, groupConfig)).toList();
-                DatasetData datasetData = new DatasetData();
-                datasetData.setDatasetName(dataset.getName());
-                datasetData.setData(data);
-                datasetDataRepository.save(datasetData);
+                var groupRows = groupDatasetDataRepository.findByGroupName(groupName);
+                datasetDataRepository.save(buildAllTypeDatasetData(dataset, groupConfig, groupRows));
             }
             case file, folder, text, pagination -> doSpider(name, datasetConfig, configDatasetType);
         }
@@ -121,6 +125,24 @@ public class DatasetServiceImpl implements DatasetService {
         doDownloadImage(groupName);
         endTime = System.currentTimeMillis();
         System.out.println("doDownloadImage time: " + (endTime - startTime) + " ms");
+    }
+
+    @Override
+    public List<String> refreshDataByGroup(String groupName) throws Exception {
+        // 只處理 all 類型：資料完全來自群組，不需要另外爬取
+        var targets = datasetRepository.findByGroupNameAndType(groupName, Global.DatasetConfigType.all.name());
+        if (targets.isEmpty()) {
+            return List.of();
+        }
+        groupDatasetService.refreshGroupDataset(groupName);
+        var groupConfig = getGroupDatasetConfig(groupName);
+        var groupRows = groupDatasetDataRepository.findByGroupName(groupName);
+        var saveList = targets.stream()
+                .map(dataset -> buildAllTypeDatasetData(dataset, groupConfig, groupRows))
+                .toList();
+        datasetDataRepository.saveAll(saveList);
+        doDownloadImage(groupName);
+        return targets.stream().map(Dataset::getName).toList();
     }
 
     @Override
@@ -163,13 +185,82 @@ public class DatasetServiceImpl implements DatasetService {
         groupDatasetData.setJson(json);
         groupDatasetDataRepository.save(groupDatasetData);
 
-        // 3.刷新datasetData
-        refreshData(to.datasetName());
-        return getDatasetDataByName(to.datasetName())
-                .data().stream()
-                .filter(x -> primeKey.equals(x.get(byKey)))
-                .findFirst()
-                .orElse(new HashMap<>());
+        // 3.只重建這一筆 datasetData 並替換清單中的同主鍵資料，不重跑整個資料集刷新
+        DatasetConfig datasetConfig = dataset.getConfig();
+        if (!sourceExists(datasetConfig)) {
+            // 與一般刷新相同：來源路徑不存在時不更新清單
+            return new HashMap<>();
+        }
+        Optional<Map<String, File>> source = quickRefreshSource(datasetConfig, primeKey);
+        Map<String, Object> refreshed = source
+                .map(files -> buildDatasetRows(List.of(groupDatasetData), datasetConfig, groupConfig, files))
+                .filter(rows -> !rows.isEmpty())
+                .map(List::getFirst)
+                .orElse(null);
+        DatasetData datasetData = datasetDataRepository.findById(dataset.getName()).orElseGet(() -> {
+            DatasetData created = new DatasetData();
+            created.setDatasetName(dataset.getName());
+            return created;
+        });
+        List<Map<String, Object>> data = new ArrayList<>(Optional.ofNullable(datasetData.getData()).orElse(List.of()));
+        int index = indexOfPrimeKey(data, byKey, primeKey);
+        if (refreshed != null || index >= 0) {
+            if (refreshed == null) {
+                // 不屬於此資料集或被過濾條件排除
+                data.remove(index);
+            } else if (index >= 0) {
+                data.set(index, refreshed);
+            } else {
+                data.add(refreshed);
+            }
+            datasetData.setData(data);
+            datasetDataRepository.save(datasetData);
+        }
+
+        // 4.只下載這一筆的圖片
+        downloadImages(groupConfig, List.of(groupDatasetData));
+        return refreshed == null ? new HashMap<>() : refreshed;
+    }
+
+    private int indexOfPrimeKey(List<Map<String, Object>> data, String byKey, String primeKey) {
+        for (int i = 0; i < data.size(); i++) {
+            Map<String, Object> row = data.get(i);
+            if (row != null && primeKey.equals(Objects.toString(row.get(byKey), null))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean sourceExists(DatasetConfig datasetConfig) {
+        String path = switch (datasetConfig.getType()) {
+            case file -> datasetConfig.getFilePath();
+            case folder -> datasetConfig.getFolderPath();
+            case text, pagination, all -> null;
+        };
+        return path == null || (Utils.isNotBlank(path) && new File(path).exists());
+    }
+
+    /**
+     * 判斷主鍵是否屬於此資料集的來源（規則同一般刷新）。
+     * empty 表示不屬於；file / folder 類型會附帶該主鍵對應的檔案。
+     */
+    private Optional<Map<String, File>> quickRefreshSource(DatasetConfig datasetConfig, String primeKey) {
+        return switch (datasetConfig.getType()) {
+            case file, folder -> getAllFile(datasetConfig).stream()
+                    .filter(file -> primeKey.equals(Utils.getFileNameWithoutExtension(file)))
+                    .reduce((first, second) -> second)
+                    .map(file -> Map.of(primeKey, file));
+            case text -> Utils.textToList(datasetConfig.getScrapyText(), ",").stream()
+                    .anyMatch(x -> primeKey.equals(x.getFirst())) ? Optional.of(Map.of()) : Optional.empty();
+            case pagination -> {
+                var pagination = scrapyPaginationService.get(datasetConfig.getScrapyPagination());
+                Map<String, String> keys = pagination == null || pagination.config() == null
+                        ? null : pagination.config().getKeyRedirectUrlMap();
+                yield keys != null && keys.containsKey(primeKey) ? Optional.of(Map.of()) : Optional.empty();
+            }
+            case all -> Optional.of(Map.of());
+        };
     }
 
     private void doFiling(DatasetConfig datasetConfig) {
@@ -213,6 +304,8 @@ public class DatasetServiceImpl implements DatasetService {
 
         List<List<String>> targetList = new ArrayList<>();
         List<GroupDatasetData> groupDatasetDataList = new ArrayList<>();
+        // file / folder 類型以檔名（不含副檔名）對應檔案，用於 path、fileName、fileSize 欄位
+        Map<String, File> fileByName = Map.of();
 
         // 根據不同類型處理資料來源 (File 或 Text)
         if (type == Global.DatasetConfigType.file || type == Global.DatasetConfigType.folder) {
@@ -224,9 +317,10 @@ public class DatasetServiceImpl implements DatasetService {
             }
             // 取得所有檔案
             List<File> allFiles = getAllFile(datasetConfig);
-            Set<String> allFileNameSet = allFiles.stream()
-                    .map(Utils::getFileNameWithoutExtension)
-                    .collect(Collectors.toSet());
+            fileByName = allFiles.stream()
+                    .collect(Collectors.toMap(Utils::getFileNameWithoutExtension, file -> file,
+                            (first, second) -> second, LinkedHashMap::new));
+            Set<String> allFileNameSet = fileByName.keySet();
 
             targetList = allFileNameSet.stream()
                     .filter(x -> !primeValueSet.contains(x))
@@ -300,18 +394,53 @@ public class DatasetServiceImpl implements DatasetService {
             groupDatasetDataList.addAll(groupDatasetDataMapper.toCopyEntityList(saveGroupDataset));
         }
 
-        // 設定自定義資料
-        if (type == Global.DatasetConfigType.file || type == Global.DatasetConfigType.folder) {
-            setCustomDataForFiles(groupDatasetDataList, datasetConfig);
-        } else if (type == Global.DatasetConfigType.text || type == Global.DatasetConfigType.pagination) {
-            setCustomDataForText(groupDatasetDataList, datasetConfig);
-        }
-
-        // 保存資料至 DatasetData
+        // 過濾並套用自訂欄位後保存至 DatasetData
         DatasetData datasetData = new DatasetData();
         datasetData.setDatasetName(datasetName);
-        datasetData.setData(groupDatasetDataList.stream().map(row -> datasetRowJson(row, config)).toList());
+        datasetData.setData(buildDatasetRows(groupDatasetDataList, datasetConfig, config, fileByName));
         datasetDataRepository.save(datasetData);
+    }
+
+    private DatasetData buildAllTypeDatasetData(Dataset dataset, GroupDatasetConfig groupConfig,
+            List<GroupDatasetData> groupRows) {
+        DatasetData datasetData = new DatasetData();
+        datasetData.setDatasetName(dataset.getName());
+        datasetData.setData(buildDatasetRows(groupRows, dataset.getConfig(), groupConfig, Map.of()));
+        return datasetData;
+    }
+
+    /**
+     * 將群組資料整理成 Dataset 資料列：複製 json 並補上主鍵、套用過濾條件、
+     * 依序套用共用欄位與 Dataset 欄位，最後再補正主鍵（自訂欄位不能改變主鍵）。
+     * 只處理記憶體中的資料，不存取資料庫；不修改群組資料本身。
+     */
+    private List<Map<String, Object>> buildDatasetRows(List<GroupDatasetData> groupRows,
+            DatasetConfig datasetConfig, GroupDatasetConfig groupConfig, Map<String, File> fileByName) {
+        String byKey = groupConfig != null && Utils.isNotBlank(groupConfig.getByKey())
+                ? groupConfig.getByKey() : null;
+        List<DatasetField> fields = mergeFieldList(groupConfig, datasetConfig);
+        List<ExtractionCondition> filters = Optional.ofNullable(datasetConfig.getExtractionConditions())
+                .orElse(List.of()).stream()
+                .filter(x -> x != null && x.getConditionType() != null)
+                .toList();
+        boolean fileType = datasetConfig.getType() == Global.DatasetConfigType.file
+                || datasetConfig.getType() == Global.DatasetConfigType.folder;
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (GroupDatasetData row : groupRows) {
+            Map<String, Object> json = datasetRowJson(row, groupConfig);
+            if (!matchesFilter(json, filters)) {
+                continue;
+            }
+            File file = fileType ? fileByName.get(row.getPrimeValue()) : null;
+            for (DatasetField field : fields) {
+                json.put(field.getKey(), fieldValue(field, json, file));
+            }
+            if (byKey != null) {
+                json.put(byKey, row.getPrimeValue());
+            }
+            result.add(json);
+        }
+        return result;
     }
 
     private Map<String, Object> datasetRowJson(GroupDatasetData row, GroupDatasetConfig config) {
@@ -325,59 +454,55 @@ public class DatasetServiceImpl implements DatasetService {
         return json;
     }
 
-    private void setCustomDataForFiles(List<GroupDatasetData> groupDatasetDataList, DatasetConfig datasetConfig) {
-        if (datasetConfig.getFieldList().isEmpty()) {
-            return;
+    /** 共用欄位在前、Dataset 欄位在後；同 key 時以 Dataset 欄位為準。 */
+    private List<DatasetField> mergeFieldList(GroupDatasetConfig groupConfig, DatasetConfig datasetConfig) {
+        List<DatasetField> own = Optional.ofNullable(datasetConfig.getFieldList()).orElse(List.of()).stream()
+                .filter(x -> x != null && x.getType() != null)
+                .toList();
+        Set<String> ownKeys = own.stream().map(DatasetField::getKey).collect(Collectors.toSet());
+        List<DatasetField> merged = new ArrayList<>();
+        if (groupConfig != null && groupConfig.getCommonFieldList() != null) {
+            groupConfig.getCommonFieldList().stream()
+                    .filter(x -> x != null && x.getType() != null && !ownKeys.contains(x.getKey()))
+                    .forEach(merged::add);
         }
-        for (File file : getAllFile(datasetConfig)) {
-            String fileName = Utils.getFileNameWithoutExtension(file);
-            groupDatasetDataList.stream()
-                    .filter(x -> fileName.equals(x.getPrimeValue()))
-                    .forEach(x -> {
-                        datasetConfig.getFieldList().forEach(datasetField -> {
-                            var value = switch (datasetField.getType()) {
-                                case Global.DatasetFieldType.fileName -> file.getName();
-                                case Global.DatasetFieldType.fileSize -> file.length() + "";
-                                case Global.DatasetFieldType.path -> file.getAbsolutePath();
-                                case Global.DatasetFieldType.fixedString ->
-                                    Utils.replaceValue(datasetField.getFixedString(), x.getJson());
-                            };
-                            if (Utils.isNotBlank(datasetField.getReplaceRegular())) {
-                                value = value.replaceAll(datasetField.getReplaceRegular(),
-                                        datasetField.getReplaceRegularTo());
-                            }
-                            x.getJson().put(datasetField.getKey(), value);
-                        });
-                    });
-        }
+        merged.addAll(own);
+        return merged;
     }
 
-    private void setCustomDataForText(List<GroupDatasetData> groupDatasetDataList, DatasetConfig datasetConfig) {
-        if (datasetConfig.getFieldList().isEmpty()) {
-            return;
+    private boolean matchesFilter(Map<String, Object> json, List<ExtractionCondition> filters) {
+        if (filters.isEmpty()) {
+            return true;
         }
-        groupDatasetDataList.forEach(x -> {
-            datasetConfig.getFieldList().forEach(datasetField -> {
-                var value = switch (datasetField.getType()) {
-                    case Global.DatasetFieldType.fileName, Global.DatasetFieldType.path,
-                            Global.DatasetFieldType.fileSize ->
-                        "";
-                    case Global.DatasetFieldType.fixedString ->
-                        Utils.replaceValue(datasetField.getFixedString(), x.getJson());
-                };
-                if (Utils.isNotBlank(datasetField.getReplaceRegular())) {
-                    value = value.replaceAll(datasetField.getReplaceRegular(), datasetField.getReplaceRegularTo());
-                }
-                x.getJson().put(datasetField.getKey(), value);
-            });
-        });
+        var context = JsonPath.parse(json);
+        return filters.stream().allMatch(x -> ConditionUtils.matches(x, context));
+    }
+
+    private String fieldValue(DatasetField field, Map<String, Object> json, File file) {
+        String value = switch (field.getType()) {
+            case fileName -> file == null ? "" : file.getName();
+            case fileSize -> file == null ? "" : file.length() + "";
+            case path -> file == null ? "" : file.getAbsolutePath();
+            case fixedString -> Utils.replaceValue(Objects.toString(field.getFixedString(), ""), json);
+        };
+        if (field.isUseRegular() && Utils.isNotBlank(field.getReplaceRegular())) {
+            value = value.replaceAll(field.getReplaceRegular(), Objects.toString(field.getReplaceRegularTo(), ""));
+        }
+        return value;
     }
 
     private void doDownloadImage(String groupName) {
         log.info("doDownloadImage start");
         var groupDataset = getGroupDatasetConfig(groupName);
         if (groupDataset != null && groupDataset.isAutoImageDownload()) {
-            var groupDatasetDataList = groupDatasetDataRepository.findByGroupName(groupName);
+            downloadImages(groupDataset, groupDatasetDataRepository.findByGroupName(groupName));
+        }
+        log.info("doDownloadImage end");
+    }
+
+    /** 下載尚未存在的圖片；只處理記憶體中的資料，不存取資料庫。 */
+    private void downloadImages(GroupDatasetConfig groupDataset, List<GroupDatasetData> groupDatasetDataList) {
+        if (groupDataset != null && groupDataset.isAutoImageDownload()) {
             var path = groupDataset.getImageSaveFolder();
             Set<String> nameList = Arrays.stream(Objects.requireNonNull(new File(path).list()))
                     .parallel()
@@ -395,7 +520,6 @@ public class DatasetServiceImpl implements DatasetService {
                         new HashMap<>(), null, referer);
             }
         }
-        log.info("doDownloadImage end");
     }
 
     private GroupDatasetConfig getGroupDatasetConfig(String groupName) {

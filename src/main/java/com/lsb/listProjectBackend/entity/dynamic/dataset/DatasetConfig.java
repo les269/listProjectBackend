@@ -4,6 +4,7 @@ import com.lsb.listProjectBackend.utils.Global;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionCondition;
 import lombok.Data;
 
 import java.util.List;
@@ -22,5 +23,6 @@ public class DatasetConfig {
     private List<DatasetField> fieldList;
     private String scrapyText;
     private String scrapyPagination;
-
+    /** 套用在群組資料上的過濾條件，需全部成立；空白時不過濾。 */
+    private List<ExtractionCondition> extractionConditions;
 }

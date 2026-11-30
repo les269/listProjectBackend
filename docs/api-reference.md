@@ -17,7 +17,7 @@
 
 - [共用設定與系統](#common)：36 個 API
 - [連線設定](#connection)：12 個 API
-- [資料集](#dataset)：24 個 API
+- [資料集](#dataset)：26 個 API
 - [檔案與磁碟](#file)：9 個 API
 - [Scrapy 擷取](#scrapy)：19 個 API
 - [共用標籤](#share)：9 個 API
@@ -160,6 +160,8 @@
 | POST | `/api/dataset/update` | 儲存或更新 (`updateDataset`) | `Body: req: DatasetTO` | `void` |
 | DELETE | `/api/dataset/delete` | 刪除資料 (`deleteDataset`) | `Query: name: String` | `void` |
 | GET | `/api/dataset/refresh` | 重新整理資料 (`refreshData`) | `Query: name: String` | `void` |
+| GET | `/api/dataset/group` | 查詢群組內的 Dataset (`getDatasetListByGroup`) | `Query: groupName: String` | `List<DatasetTO>` |
+| GET | `/api/dataset/group/refresh` | 刷新群組內所有 `all` 類型 Dataset (`refreshDataByGroup`) | `Query: groupName: String` | `List<String>` |
 | POST | `/api/dataset/name-list/refresh` | 重新整理資料 (`refreshDataByNameList`) | `Body: nameList: List<String>` | `void` |
 | POST | `/api/dataset/name-list/get-data` | 查詢資料 (`getDatasetDataByNameList`) | `Body: nameList: List<String>` | `List<DatasetDataTO>` |
 | POST | `/api/dataset/quick-refresh` | 快速更新 (`quickRefresh`) | `Body: to: DatasetQuickRefreshTO` | `Map<String,Object>` |
@@ -168,6 +170,14 @@
 `{}` 不會清空舊資料。`byKey` 須符合群組設定，`primeKey` 不可為空；主鍵欄位固定使用
 請求指定的 `primeKey`，爬蟲不能覆蓋。重新整理清單時，主鍵欄位也會從群組資料的
 `primeValue` 補正，自訂欄位不能改變清單的主鍵。
+
+快速刷新不會重跑整個 Dataset 刷新（不執行群組 API 刷新、歸檔、批次爬蟲，也不重建整份清單）。
+它只對這一筆套用共用欄位、Dataset 欄位與過濾條件，再替換 `dataset_data` 中同主鍵的資料：
+已存在則原位置替換，不存在則加在最後；若此主鍵不在 Dataset 來源內（檔案、資料夾、文字、
+分頁的判斷規則與一般刷新相同），或被過濾條件排除，則從清單移除並回傳 `{}`。
+file／folder 來源路徑不存在時不更新清單。開啟群組自動下載時，只下載這一筆的圖片。
+
+Dataset 過濾、群組共用欄位與群組刷新見 [群組管理 Dataset](group-dataset-filter.md)。
 
 ### GroupDatasetController
 

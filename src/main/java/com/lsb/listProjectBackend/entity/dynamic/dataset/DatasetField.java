@@ -10,6 +10,7 @@ public class DatasetField {
     private String key;
     private String label;
     private String fixedString;
+    private boolean useRegular;
     private String replaceRegular;
     private String replaceRegularTo;
 }

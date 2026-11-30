@@ -180,20 +180,107 @@ class GroupDatasetSpiderRefreshTest {
 
     @Test
     void quickRefreshUsesSpider() throws Exception {
-        var singleRefresh = spy(service);
-        doNothing().when(singleRefresh).refreshData("dataset");
-        doReturn(new com.lsb.listProjectBackend.domain.dataset.DatasetDataTO("dataset",
-                List.of(Map.of("id", "one", "title", "Updated")), null, null))
-                .when(singleRefresh).getDatasetDataByName("dataset");
         when(spiders.executeByUrl("detail", "https://example.test/one"))
                 .thenReturn("{\"id\":\"one\",\"title\":\"Updated\"}");
 
-        var result = singleRefresh.quickRefresh(new DatasetQuickRefreshTO("id", "one", "detail", "dataset",
+        var result = service.quickRefresh(new DatasetQuickRefreshTO("id", "one", "detail", "dataset",
                 "https://example.test/one", Global.QuickRefreshType.url, List.of()));
 
         assertEquals("Updated", result.get("title"));
         verify(spiders).executeByUrl("detail", "https://example.test/one");
         verify(rows).save(any(GroupDatasetData.class));
+    }
+
+    @Test
+    void quickRefreshReplacesOnlyMatchingRowWithoutFullRefresh() throws Exception {
+        storedData(List.of(Map.of("id", "one", "title", "Old"), Map.of("id", "two", "title", "Second")));
+        var custom = new DatasetField();
+        custom.setType(Global.DatasetFieldType.fixedString);
+        custom.setKey("label");
+        custom.setFixedString("[${title}]");
+        datasets.findById("dataset").orElseThrow().getConfig().setFieldList(List.of(custom));
+        when(spiders.executeByPrimeKeyList("detail", List.of("one"))).thenReturn("{\"title\":\"New\"}");
+
+        var result = service.quickRefresh(params("one"));
+
+        assertEquals(List.of(Map.of("id", "one", "title", "New", "label", "[New]"),
+                Map.of("id", "two", "title", "Second")), savedData());
+        assertEquals("[New]", result.get("label"));
+        verify(groupService, never()).refreshGroupDataset(any());
+        verify(rows, never()).findByGroupName(any());
+        verify(spiders, never()).executeBatch(any(), any());
+    }
+
+    @Test
+    void quickRefreshAppendsRowMissingFromDatasetData() throws Exception {
+        storedData(List.of(Map.of("id", "one", "title", "First")));
+        when(spiders.executeByPrimeKeyList("detail", List.of("two"))).thenReturn("{\"title\":\"Second\"}");
+
+        service.quickRefresh(params("two"));
+
+        assertEquals(List.of(Map.of("id", "one", "title", "First"), Map.of("id", "two", "title", "Second")),
+                savedData());
+    }
+
+    @Test
+    void quickRefreshRemovesRowExcludedByFilter() throws Exception {
+        storedData(List.of(Map.of("id", "one", "title", "First"), Map.of("id", "two", "title", "Second")));
+        var filter = new com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionCondition();
+        filter.setConditionType(Global.ExtractionStepCondition.NOT_EQUALS);
+        filter.setKey("$.title");
+        filter.setValue("Hidden");
+        datasets.findById("dataset").orElseThrow().getConfig().setExtractionConditions(List.of(filter));
+        when(spiders.executeByPrimeKeyList("detail", List.of("one"))).thenReturn("{\"title\":\"Hidden\"}");
+
+        var result = service.quickRefresh(params("one"));
+
+        assertEquals(Map.of(), result);
+        assertEquals(List.of(Map.of("id", "two", "title", "Second")), savedData());
+        verify(rows).save(any(GroupDatasetData.class));
+    }
+
+    @Test
+    void quickRefreshDoesNotAddKeyOutsideDatasetSource() throws Exception {
+        storedData(List.of(Map.of("id", "one", "title", "First")));
+        when(spiders.executeByPrimeKeyList("detail", List.of("other"))).thenReturn("{\"title\":\"Other\"}");
+
+        var result = service.quickRefresh(params("other"));
+
+        assertEquals(Map.of(), result);
+        verify(datasetRows, never()).save(any());
+    }
+
+    @Test
+    void quickRefreshFileTypeUsesOnlyMatchingFile() throws Exception {
+        java.nio.file.Files.writeString(directory.resolve("one.zip"), "12345");
+        java.nio.file.Files.createFile(directory.resolve("two.zip"));
+        var datasetConfig = datasets.findById("dataset").orElseThrow().getConfig();
+        datasetConfig.setType(Global.DatasetConfigType.file);
+        datasetConfig.setFilePath(directory.toString());
+        var size = new DatasetField();
+        size.setType(Global.DatasetFieldType.fileSize);
+        size.setKey("size");
+        datasetConfig.setFieldList(List.of(size));
+        when(spiders.executeByPrimeKeyList("detail", List.of("one"))).thenReturn("{\"title\":\"First\"}");
+
+        service.quickRefresh(params("one"));
+
+        assertEquals(List.of(Map.of("id", "one", "title", "First", "size", "5")), savedData());
+    }
+
+    @Test
+    void quickRefreshDownloadsOnlyRefreshedRowImage() throws Exception {
+        config.setAutoImageDownload(true);
+        config.setImageByKey("cover");
+        config.setImageSaveFolder(directory.toString());
+        when(spiders.executeByPrimeKeyList("detail", List.of("one")))
+                .thenReturn("{\"cover\":\"https://example.test/one.jpg\"}");
+
+        service.quickRefresh(params("one"));
+
+        verify(images).downloadImageFromUrl("https://example.test/one.jpg", directory.toString(), "one",
+                Map.of(), null, null);
+        verify(rows, never()).findByGroupName(any());
     }
 
     @Test
@@ -209,13 +296,8 @@ class GroupDatasetSpiderRefreshTest {
         var existing = row("one", Map.of("id", "one", "title", "Original", "image", "cover.jpg"));
         when(rows.findById(new GroupDatasetDataPK("group", "one"))).thenReturn(Optional.of(existing));
         when(spiders.executeByPrimeKeyList("detail", List.of("one"))).thenReturn(response);
-        var singleRefresh = spy(service);
-        doNothing().when(singleRefresh).refreshData("dataset");
-        doAnswer(invocation -> new com.lsb.listProjectBackend.domain.dataset.DatasetDataTO("dataset",
-                List.of(existing.getJson()), null, null)).when(singleRefresh).getDatasetDataByName("dataset");
 
-        var result = singleRefresh.quickRefresh(new DatasetQuickRefreshTO("id", "one", "detail", "dataset",
-                null, Global.QuickRefreshType.params, List.of("one")));
+        var result = service.quickRefresh(params("one"));
 
         assertEquals("one", result.get("id"));
         assertEquals("cover.jpg", result.get("image"));
@@ -265,6 +347,24 @@ class GroupDatasetSpiderRefreshTest {
         verify(datasetRows).save(saved.capture());
         assertEquals(List.of(Map.of("id", "one", "title", "Original")), saved.getValue().getData());
         verifyNoInteractions(spiders);
+    }
+
+    private DatasetQuickRefreshTO params(String key) {
+        return new DatasetQuickRefreshTO("id", key, "detail", "dataset", null, Global.QuickRefreshType.params,
+                List.of(key));
+    }
+
+    private void storedData(List<Map<String, Object>> data) {
+        var stored = new DatasetData();
+        stored.setDatasetName("dataset");
+        stored.setData(new ArrayList<>(data));
+        when(datasetRows.findById("dataset")).thenReturn(Optional.of(stored));
+    }
+
+    private List<Map<String, Object>> savedData() {
+        var saved = ArgumentCaptor.forClass(DatasetData.class);
+        verify(datasetRows).save(saved.capture());
+        return saved.getValue().getData();
     }
 
     private GroupDatasetData row(String key, Map<String, Object> json) {
