@@ -50,6 +50,11 @@ public class SpiderServiceImpl implements SpiderService {
         if (config == null) {
             throw new LsbException("該爬蟲配置不存在: " + spiderId, org.springframework.http.HttpStatus.NOT_FOUND);
         }
+        // URL-only 爬蟲不接受主鍵：在讀取任何設定或送出請求前就先整批檢查
+        if (Boolean.TRUE.equals(config.isUrlBased())
+                && requests.stream().anyMatch(request -> Utils.isBlank(request.url()))) {
+            throw new LsbException("該爬蟲是無法使用主鍵進行爬蟲的: " + spiderId);
+        }
         List<SpiderItemTO> items = spiderItemService.getBySpiderId(spiderId);
         var itemIds = items.stream().map(SpiderItemTO::spiderItemId).distinct().toList();
         var cookies = cookieListService.getMapByRefIdsAndType(itemIds, Global.CookieListMapType.SPIDER);
@@ -60,7 +65,8 @@ public class SpiderServiceImpl implements SpiderService {
             if (!results.isEmpty()) {
                 spiderExecutionService.waitForRequestInterval(config.requestIntervalMs());
             }
-            if (Boolean.TRUE.equals(config.isUrlBased()) && Utils.isNotBlank(request.url())) {
+            // 有 URL 就用 URL 執行，否則使用主鍵
+            if (Utils.isNotBlank(request.url())) {
                 results.add(runSpiderItemByUrl(items, request.url(), config.requestIntervalMs(),
                         cookies, headers, replaceValueMaps));
             } else {

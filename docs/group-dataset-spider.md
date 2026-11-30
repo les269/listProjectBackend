@@ -83,16 +83,15 @@ Scrapy 的 `name` 指向 `scrapy_config`，Spider 的 `spiderId` 指向另一張
 
 1. 備份既有 dynamic 資料庫，另存每個群組的舊來源、標籤、排序、預設與顯示選項，
    建立 Scrapy 名稱到 Spider ID 的明確對照。無法對應的來源須保留備份並列為待處理。
-2. 依資料庫執行 [`docs/migrations/group-dataset-spider-sqlite.sql`](migrations/group-dataset-spider-sqlite.sql)
-   或 [`group-dataset-spider-postgresql.sql`](migrations/group-dataset-spider-postgresql.sql)：
+2. 手動修改既有群組設定 JSON：
    `type: "scrapy"` 改為 `"spider"`、移除 `groupDatasetScrapyList`，未有
-   `groupDatasetSpiderList` 時補空陣列，其他設定保留；可重複執行。
+   `groupDatasetSpiderList` 時補空陣列，其他設定保留。
 3. 啟動新版後端，建立或確認對應的 SpiderConfig 與 SpiderItem。
 4. 將選定的 Spider ID、標籤、排序與顯示選項填入 `groupDatasetSpiderList`，設定預設項目。
 5. 呼叫 update API，再讀取群組確認設定；驗證資料集刷新。
 
-不自動轉換既有 Scrapy 的抽取規則。確認不再需要舊資料後，可手動執行
-[`remove-scrapy-tables.sql`](migrations/remove-scrapy-tables.sql) 刪除兩張舊表（啟動時不會執行）。
+不自動轉換既有 Scrapy 的抽取規則。確認不再需要舊資料後，可手動刪除
+`scrapy_config`、`scrapy_pagination` 兩張舊表（啟動時不會處理）。
 
 ## 分頁 Dataset 來源
 
@@ -147,8 +146,7 @@ SpiderPagination：
 
 首次核對結果：33 項測試，31 項通過、2 項失敗。失敗為
 `rejectsOldScrapyTypeAfterSwitchToSpider`（enum 仍接受 `scrapy`）與
-`sqliteMigrationClearsOldReferencesAndPreservesOtherSettingsWhenRepeated`
-（遷移 SQL 不存在）。首次核對未變更執行程式、未執行資料遷移、未驗證 PostgreSQL
+已移除的遷移 SQL 測試（資料遷移改為手動處理）。首次核對未變更執行程式、未執行資料遷移、未驗證 PostgreSQL
 或 HTTP 端到端往返；前端提到的另份 11 項核對文件未提供全文，不能宣稱已逐條驗收。
 
 後續主鍵保護修正：`GroupDatasetSpiderRefreshTest` 共 14 項通過，涵蓋快速刷新

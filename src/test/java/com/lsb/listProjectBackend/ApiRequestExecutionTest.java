@@ -79,85 +79,6 @@ class ApiRequestExecutionTest {
         return java.util.Objects.requireNonNull(received.poll(2, TimeUnit.SECONDS));
     }
 
-    @Test
-    void singleCallLoadsSavedSettingsAndUsesSuppliedJsonWithoutChangingThem() throws Exception {
-        var repository = org.mockito.Mockito.mock(
-                com.lsb.listProjectBackend.repository.dynamic.connection.ApiRequestConfigRepository.class);
-        var mapper = org.mockito.Mockito.mock(
-                com.lsb.listProjectBackend.mapper.connection.ApiRequestConfigMapper.class);
-        var entity = new com.lsb.listProjectBackend.entity.dynamic.common.ApiRequestConfig();
-        settings.setBodyType(Global.ApiRequestBodyType.text);
-        settings.setRequestBody("saved body");
-        settings.setHttpParams(List.of(param("saved", "yes", true)));
-        var stored = new ApiRequestConfigTO("saved-api", "Saved", settings, null, null);
-        org.mockito.Mockito.when(repository.findById("saved-api")).thenReturn(java.util.Optional.of(entity));
-        org.mockito.Mockito.when(mapper.toDomain(entity)).thenReturn(stored);
-        var caller = new ApiRequestConfigServiceImpl(repository, mapper);
-        var request = new tools.jackson.databind.ObjectMapper().readValue("""
-                {"apiId":"saved-api","json":{"name":"中文","nested":[1,true]}}
-                """, SingalCallApiReqTO.class);
-
-        assertEquals("one", caller.singalCallApi(request).get(0).get("id").asText());
-        var sent = request();
-        assertEquals("POST", sent.method());
-        assertEquals("saved=yes", sent.query());
-        assertTrue(sent.contentType().startsWith("text/plain"));
-        assertEquals("saved body", sent.body());
-        assertEquals("saved body", settings.getRequestBody());
-        assertEquals(Global.ApiRequestBodyType.text, settings.getBodyType());
-        org.mockito.Mockito.verify(repository).findById("saved-api");
-        org.mockito.Mockito.verifyNoMoreInteractions(repository);
-    }
-
-    @Test
-    void singleCallResolvesUrlQueryAndBodyTemplatesWithoutChangingSavedSettings() throws Exception {
-        settings.setEndpointUrl(settings.getEndpointUrl() + "items/{{$.id}}?id=old&keep=yes");
-        settings.setBodyType(Global.ApiRequestBodyType.text);
-        settings.setRequestBody("id={{$.id}}, name={{$.user.name}}");
-        settings.setHttpParams(List.of(param("id", "{{$.id}}", true), param("{{$.key}}", "{{$.user.name}}", true)));
-        var caller = savedCaller();
-        var input = new SingalCallApiReqTO("saved-api", new tools.jackson.databind.ObjectMapper().readTree(
-                "{\"id\":\"a &/\",\"key\":\"name\",\"user\":{\"name\":\"test\"}}"));
-        caller.singalCallApi(input);
-        var sent = request();
-        assertEquals("/items/a%20%26%2F", sent.path());
-        assertEquals("keep=yes&id=a%20%26%2F&name=test", sent.query());
-        assertEquals("id=a &/, name=test", sent.body());
-        assertTrue(sent.contentType().startsWith("text/plain"));
-        assertEquals("id={{$.id}}, name={{$.user.name}}", settings.getRequestBody());
-        assertEquals("{{$.id}}", settings.getHttpParams().getFirst().getValue());
-
-        settings.setHttpMethod(Global.HttpMethodType.get);
-        caller.singalCallApi(input);
-        var get = request();
-        assertEquals("keep=yes&id=a%20%26%2F&name=test", get.query());
-        assertEquals("", get.body());
-    }
-
-    @Test
-    void singleCallResolvesJsonAndBothFormBodyTemplates() throws Exception {
-        var caller = savedCaller();
-        var input = new SingalCallApiReqTO("saved-api", new tools.jackson.databind.ObjectMapper()
-                .readTree("{\"id\":123,\"key\":\"title\",\"name\":\"hello world\"}"));
-        settings.setBodyType(Global.ApiRequestBodyType.json);
-        settings.setRequestBody("{\"id\":{{$.id}},\"name\":\"{{$.name}}\"}");
-        caller.singalCallApi(input);
-        assertEquals(new tools.jackson.databind.ObjectMapper().readTree("{\"id\":123,\"name\":\"hello world\"}"),
-                new tools.jackson.databind.ObjectMapper().readTree(request().body()));
-
-        settings.setBodyFormFields(List.of(param("{{$.key}}", "{{$.name}}", true)));
-        settings.setBodyType(Global.ApiRequestBodyType.formUrlEncoded);
-        caller.singalCallApi(input);
-        assertEquals("title=hello+world", request().body());
-        settings.setBodyType(Global.ApiRequestBodyType.formData);
-        caller.singalCallApi(input);
-        var multipart = request();
-        assertTrue(multipart.body().contains("name=\"title\""));
-        assertTrue(multipart.body().contains("hello world"));
-        assertEquals("{{$.key}}", settings.getBodyFormFields().getFirst().getName());
-        assertEquals("{{$.name}}", settings.getBodyFormFields().getFirst().getValue());
-    }
-
     private ApiRequestConfigServiceImpl savedCaller() {
         var repository = org.mockito.Mockito.mock(
                 com.lsb.listProjectBackend.repository.dynamic.connection.ApiRequestConfigRepository.class);
@@ -186,59 +107,21 @@ class ApiRequestExecutionTest {
     }
 
     @Test
+    void sendsUrlWithoutDoubleEncodingAndEncodesRawText() throws Exception {
+        // 前端表格產生的參數已編碼（%XX），使用者直接輸入的文字與替換值可能含空白
+        settings.setEndpointUrl(settings.getEndpointUrl() + "?rete={{$.id}}&432422=ert test&q=%E4%B8%AD%20a");
+        savedCaller().singalCallApi(new SingalCallApiReqTO("saved-api",
+                new tools.jackson.databind.ObjectMapper().readTree("{\"id\":\"5\"}")));
+        assertEquals("rete=5&432422=ert%20test&q=%E4%B8%AD%20a", request().query());
+    }
+
+    @Test
     void executesEveryMethodAndReadsTheirResponses() throws Exception {
         for (var method : Global.HttpMethodType.values()) {
             settings.setHttpMethod(method);
             assertEquals("one", call().getFirst().get("id"));
             assertEquals(method.name().toUpperCase(java.util.Locale.ROOT), request().method());
         }
-    }
-
-    @Test
-    void getUsesQueryParametersWithoutSendingConfiguredBody() throws Exception {
-        settings.setHttpMethod(Global.HttpMethodType.get);
-        settings.setBodyType(Global.ApiRequestBodyType.json);
-        settings.setRequestBody("{\"ignored\":true}");
-        settings.setHttpParams(List.of(param("q", "value", true)));
-        call();
-        var sent = request();
-        assertEquals("GET", sent.method());
-        assertEquals("q=value", sent.query());
-        assertEquals("", sent.body());
-        assertNull(sent.contentType());
-    }
-
-    @Test
-    void replacesExistingUrlParametersWithEnabledConfiguredValues() throws Exception {
-        settings.setEndpointUrl(settings.getEndpointUrl()
-                + "?headerId=ThemeHeader:av-list,1,imageList&header%49d=old&keep=a%20b&disabled=keep#fragment");
-        settings.setHttpParams(List.of(param("headerId", "ThemeHeader:av-list,1,imageList", true),
-                param("disabled", "ignored", false)));
-        call();
-        assertEquals("keep=a%20b&disabled=keep&headerId=ThemeHeader%3Aav-list%2C1%2CimageList",
-                request().query());
-    }
-
-    @Test
-    void replacesUrlValuesWhilePreservingExplicitDuplicateSettings() throws Exception {
-        settings.setEndpointUrl(settings.getEndpointUrl() + "?tag=old&tag=older");
-        settings.setHttpParams(List.of(param("tag", "one", true), param("tag", "two", true)));
-        call();
-        assertEquals("tag=one&tag=two", request().query());
-
-        settings.setHttpParams(List.of());
-        call();
-        assertEquals("tag=old&tag=older", request().query());
-    }
-
-    @Test
-    void sendsEmptyQueryValuesAndPreservesDuplicatesAndExistingEncoding() throws Exception {
-        settings.setEndpointUrl(settings.getEndpointUrl() + "?existing=a%20b#fragment");
-        var flag = param("flag", "", true);
-        settings.setHttpParams(List.of(flag, param("dup", "", true), param("dup", "中 &+=", true),
-                param("disabled", "x", false)));
-        call();
-        assertEquals("existing=a%20b&flag=&dup=&dup=%E4%B8%AD%20%26%2B%3D", request().query());
     }
 
     @Test

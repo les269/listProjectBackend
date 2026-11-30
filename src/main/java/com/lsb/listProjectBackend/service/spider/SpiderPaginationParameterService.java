@@ -12,7 +12,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -23,23 +25,24 @@ import java.util.stream.Stream;
 @Service
 public class SpiderPaginationParameterService {
     public List<Map<String, Object>> expand(List<ParamSetting> settings, LocalDateTime now) {
-        if (settings == null) {
-            return List.of();
-        }
-        settings.sort(Comparator.comparing(ParamSetting::getSeq, Comparator.nullsLast(Integer::compareTo)));
-        // 需要先放入一組空Map才可以進行第一次的複製，當沒有Map會導致沒有任何組合產生
+        // 需要先放入一組空Map才可以進行第一次的複製；沒有參數時即回傳這一組空Map，代表執行一次
         List<Map<String, Object>> combinations = List.of(new LinkedHashMap<>());
-        for (ParamSetting setting : settings) {
-            List<String> values = getValues(setting, now);// 取得該參數的所有可能值
-            // 如果該參數沒有值，則跳過該參數
-            if (values == null || values.isEmpty()) {
-                continue;
-            }
-            combinations = combineParameter(combinations, setting.getParamKey(), values);
+        if (settings == null || settings.isEmpty()) {
+            return combinations;
         }
-        // 如果只有一組參數，且該組參數是空的，則表示沒有任何參數需要展開，回傳空清單
-        if (combinations.size() == 1 && combinations.get(0).isEmpty()) {
-            return List.of();
+        // 複製後再排序，避免修改呼叫端的 List（也可能是不可變的 List）
+        List<ParamSetting> sorted = settings.stream()
+                .sorted(Comparator.comparing(ParamSetting::getSeq, Comparator.nullsLast(Integer::compareTo)))
+                .toList();
+        Set<String> keys = new HashSet<>();
+        for (ParamSetting setting : sorted) {
+            if (!keys.add(setting.getParamKey())) {
+                throw new IllegalArgumentException("Duplicate paramKey: " + setting.getParamKey());
+            }
+        }
+        for (ParamSetting setting : sorted) {
+            // 某個參數沒有任何值時（例如起訖相反的範圍），笛卡爾積為空，不執行
+            combinations = combineParameter(combinations, setting.getParamKey(), getValues(setting, now));
         }
         return combinations;
     }

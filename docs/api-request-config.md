@@ -49,14 +49,14 @@ unknown extension properties are not preserved.
 The previous `/name` and `/all/name` routes have been replaced with the ID routes.
 Java classes use the `ApiRequestConfig` name. The `/api/api-config` prefix is retained.
 
-`singalCallApi` uses the saved URL, method, query parameters, timeout, and enabled
-flag. `json` is external template data, not the request body. The existing
+`singalCallApi` uses the saved URL, method, timeout, and enabled flag. `json` is
+external template data, not the request body. The existing
 `JsonUtils.replaceValueByJsonPath` mechanism resolves placeholders in the URL,
-request body, query names/values, form names/values, and success message. Body type
-is retained, and templates without placeholders remain unchanged. Embedded URL
-replacements are percent encoded; query/form values use their normal encoding
-after substitution. Missing/null paths retain their placeholders, consistent with
-the shared utility. Stored settings are not modified. Unknown API IDs return HTTP 404.
+request body, form names/values, and success message. Body type is retained, and
+templates without placeholders remain unchanged. URL replacements are inserted
+as-is; values that would break the URL are the user's responsibility. Missing/null
+paths retain their placeholders, consistent with the shared utility. Unknown API IDs
+return HTTP 404.
 
 For example, saved URL `https://example.com/items/{{$.id}}` and body
 `{"name":"{{$.name}}"}` use `json: {"id":"123","name":"example"}` to produce
@@ -94,11 +94,8 @@ The unused `request_date` column may remain in existing tables.
 `callApi` executes the nested `config` settings:
 
 - `enabled: false` skips the request and returns JSON null; omitted means enabled.
-- `httpParams` replaces existing URL parameters with the same decoded name using
-  enabled entries. Unrelated URL parameters keep their original encoding; disabled
-  entries do not replace URL parameters. Explicit duplicates within `httpParams`
-  retain their order. Names and values are UTF-8 percent encoded and always sent as
-  `name=value`, including `name=` when the value is empty.
+- `httpParams` are synchronized into `endpointUrl` by the frontend; the backend does
+  not merge them and sends `endpointUrl` (after placeholder replacement) as the request URL.
 - `bodyType` supports no body, multipart text fields, URL-encoded fields, and raw
   text/JavaScript/JSON/HTML/XML with the matching content type. Form bodies use enabled
   `bodyFormFields` and preserve duplicates. Raw bodies are sent unchanged as UTF-8.

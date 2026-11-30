@@ -13,7 +13,7 @@
 
 刪除單筆搜尋值後，同一書籤內的剩餘項目依原 `seq` 升冪重編為 `1..N`；舊資料的空序號排在最後，序號相同時依 `value` 排序。刪除與重編在同一交易內執行，不影響其他書籤。`/item/get` 依此順序回傳，`/item/all` 不指定排序。
 
-目前初始化流程只建立不存在的資料表，不會自動替既有表新增 `seq`。既有資料庫可執行一次 [補上 seq 欄位](migrations/search-bookmark-item-seq.sql)，欄位已存在時勿重複執行。此遷移只新增欄位，不處理先前主鍵或日期欄位的變更。
+目前初始化流程只建立不存在的資料表，不會自動替既有表新增 `seq`。既有資料庫需手動執行一次 `ALTER TABLE search_bookmark_item ADD COLUMN seq INTEGER`，欄位已存在時勿重複執行。此變更只新增欄位，不處理先前主鍵或日期欄位的變更。
 
 若已加入 `seq` 卻仍出現 `no such column`，先確認實際查詢的資料庫。預設 SQLite 位於使用者的 `AppData/Roaming/listProjectData/dynamic.sqlite`，可能和設定選定的 DB 不同。資料源切面須先設定 routing key，再開始交易，直到交易完成才清除，確保連線使用選定的 DB。
 

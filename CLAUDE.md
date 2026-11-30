@@ -33,7 +33,7 @@ This is the key concept. Full write-up: [spec/dynamic-datasource.md](spec/dynami
 - **Rules:**
   - Every ServiceImpl that touches dynamic repositories must have `@UseDynamic` at class level. Without it, the call goes to the default data source.
   - For writes that need a transaction, use `@UseDynamicTx`. A plain `@Transactional` binds to `localTransactionManager`, and dynamic repositories will not join it.
-- Schemas are applied at startup by `config/DatabaseInitializer` using `CREATE TABLE IF NOT EXISTS` scripts. Business tables are defined twice: `dynamic.sql` (SQLite) and `dynamic-postgresql.sql`. **Keep both in sync.** The initializer splits scripts on `;`, so do not put semicolons inside statements. Changes to existing columns need a migration script in `docs/migrations/` and coverage in `DatabaseInitializerMigrationTest`.
+- Schemas are applied at startup by `config/DatabaseInitializer` using `CREATE TABLE IF NOT EXISTS` scripts. Business tables are defined twice: `dynamic.sql` (SQLite) and `dynamic-postgresql.sql`. **Keep both in sync.** The initializer splits scripts on `;`, so do not put semicolons inside statements. Changes to existing tables/columns are migrated manually by the owner: do not add migration scripts, startup auto-migration, or migration tests.
 
 ### Layering
 

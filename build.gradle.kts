@@ -64,17 +64,7 @@ springBoot {
  tasks.named<org.springframework.boot.gradle.tasks.bundling.BootWar>("bootWar") {
      archiveFileName.set("${project.name}.war")
  }
-// 暫時:避免更新半成品
-// tasks.register<Copy>("copyWarToTomcat") {
-//     description = "將生成的 WAR 檔案複製到 Tomcat 的 webapps 目錄"
-//     dependsOn(tasks.named("bootWar"))
-//     from(layout.buildDirectory.file("libs/${project.name}.war"))
-//     into("C:/code/apache-tomcat/webapps")
-// }
 
-// tasks.named("build") {
-//     finalizedBy("copyWarToTomcat")
-// }
 
  tasks.withType<Test> {
      useJUnitPlatform()
@@ -88,31 +78,42 @@ springBoot {
      options.encoding = "UTF-8"
  }
 
-// val deployDir = "C:/code/listProjectBackend-tomcat"
-// val serviceExePath = "$deployDir/listProjectBackend-service.exe"
+ // 手動部署：.\gradlew.bat deploy
+// 測試通過後才把 WAR 複製到 Tomcat webapps，由 Tomcat autoDeploy 自動重新部署
+// build 不會觸發，避免更新半成品
+tasks.register<Copy>("deploy") {
+    group = "deployment"
+    description = "測試通過後將 WAR 複製到 Tomcat 的 webapps 目錄"
+    dependsOn("test")
+    from(tasks.bootWar.flatMap { it.archiveFile })
+    into("C:/code/apache-tomcat/webapps")
+}
 
-// tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
-//     archiveFileName.set("listProjectBackend.jar") // 固定產出的檔名
-//     finalizedBy("copyJarToDeploy")
-// }
+val deployDir = "C:/code/listProjectBackend-tomcat"
+val serviceExePath = "$deployDir/listProjectBackend-service.exe"
 
-// tasks.register<Exec>("stopServiceForDeploy") {
-//     description = "停止 Windows 服務"
-//     commandLine(serviceExePath, "stop")
-//     isIgnoreExitValue = true
-//     onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
-// }
+tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+    archiveFileName.set("listProjectBackend.jar") // 固定產出的檔名
+    finalizedBy("copyJarToDeploy")
+}
 
-// tasks.register<Exec>("startServiceAfterDeploy") {
-//     description = "啟動 Windows 服務"
-//     commandLine(serviceExePath, "start")
-//     onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
-// }
+tasks.register<Exec>("stopServiceForDeploy") {
+    description = "停止 Windows 服務"
+    commandLine(serviceExePath, "stop")
+    isIgnoreExitValue = true
+    onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
+}
 
-// tasks.register<Copy>("copyJarToDeploy") {
-//     description = "將新的 JAR 檔案複製到 Windows 部署目錄，前提是已經停止了服務"
-//     dependsOn("stopServiceForDeploy")
-//     from(tasks.bootJar.get().archiveFile)
-//     into(deployDir) // 指向你的 Windows 部署目錄
-//     finalizedBy("startServiceAfterDeploy")
-// }
+tasks.register<Exec>("startServiceAfterDeploy") {
+    description = "啟動 Windows 服務"
+    commandLine(serviceExePath, "start")
+    onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
+}
+
+tasks.register<Copy>("copyJarToDeploy") {
+    description = "將新的 JAR 檔案複製到 Windows 部署目錄，前提是已經停止了服務"
+    dependsOn("stopServiceForDeploy")
+    from(tasks.bootJar.get().archiveFile)
+    into(deployDir) // 指向你的 Windows 部署目錄
+    finalizedBy("startServiceAfterDeploy")
+}

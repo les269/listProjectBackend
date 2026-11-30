@@ -27,6 +27,8 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 
@@ -123,7 +125,7 @@ public class ApiRequestConfigServiceImpl implements ApiRequestConfigService {
             // 直接使用已同步參數的 URL 發送請求，並以字串接收回應。
             var client = new RestTemplate(factory);
             var response = client.exchange(
-                    settings.getEndpointUrl(),
+                    toUri(settings.getEndpointUrl()),
                     HttpMethod.valueOf(settings.getHttpMethod().name().toUpperCase(java.util.Locale.ROOT)),
                     requestEntity(settings), String.class);
             // 依回應的 Content-Type 解析本文，統一轉為 JsonNode。
@@ -142,6 +144,31 @@ public class ApiRequestConfigServiceImpl implements ApiRequestConfigService {
             log.error("Failed to call API", e);
             throw e;
         }
+    }
+
+    /**
+     * 將 endpointUrl 轉成 URI，只編碼 URL 不允許的字元（空白、中文、{} 等）。
+     * endpointUrl 可能同時含有前端已編碼的參數（%XX）與使用者直接輸入的原始文字，
+     * 已編碼的 %XX 保持原樣，避免 RestTemplate 以字串送出時把 % 再編碼成 %25。
+     */
+    private static URI toUri(String url) {
+        var sb = new StringBuilder(url.length());
+        for (int i = 0; i < url.length(); ) {
+            int cp = url.codePointAt(i);
+            boolean isEncoded = cp == '%' && i + 2 < url.length()
+                    && Character.digit(url.charAt(i + 1), 16) >= 0 && Character.digit(url.charAt(i + 2), 16) >= 0;
+            boolean isAllowed = cp < 0x80 && cp != '%'
+                    && (Character.isLetterOrDigit(cp) || "-._~:/?#[]@!$&'()*+,;=".indexOf(cp) >= 0);
+            if (isEncoded || isAllowed) {
+                sb.appendCodePoint(cp);
+            } else {
+                for (byte b : Character.toString(cp).getBytes(StandardCharsets.UTF_8)) {
+                    sb.append('%').append(String.format("%02X", b & 0xFF));
+                }
+            }
+            i += Character.charCount(cp);
+        }
+        return URI.create(sb.toString());
     }
 
     /** 依回應內容與媒體類型，回傳 JSON null、文字節點或解析後的 JSON。 */
