@@ -42,3 +42,39 @@ CREATE TABLE IF NOT EXISTS disk (
 );
 
 CREATE INDEX IF NOT EXISTS idx_disk_update_date ON disk(update_date);
+
+-- 本機排程任務（系統層級，例如磁碟刷新、SQLite 備份）
+CREATE TABLE IF NOT EXISTS local_scheduled_task (
+    task_id TEXT PRIMARY KEY,
+    task_type TEXT NOT NULL, -- DISK_REFRESH / SQLITE_BACKUP
+    target_id TEXT, -- 任務目標，依類型而定，目前的類型都不使用
+    schedule_type TEXT NOT NULL, -- NONE / ONCE / INTERVAL
+    interval_value INTEGER, -- ONCE 為延遲量，INTERVAL 為間隔量
+    interval_unit TEXT, -- YEAR / MONTH / WEEK / DAY / HOUR / MINUTE / SECOND / MILLI_SECOND
+    start_time DATETIME, -- 第一次執行時間（time_zone 的當地時間），ONCE 由後端以儲存時間加延遲計算
+    force_run_on_startup INTEGER NOT NULL DEFAULT 0, -- 1=啟動時強制執行一次，停用中的任務一律不執行
+    time_zone TEXT, -- Global.Timezones 名稱，例如 GMT_P08，空值使用伺服器時區
+    params TEXT, -- 任務參數 JSON
+    enabled INTEGER NOT NULL DEFAULT 1, -- 1=啟用 0=停用
+    description TEXT,
+    last_run_time DATETIME,
+    last_status TEXT, -- RUNNING / SUCCESS / FAILED / SKIPPED
+    last_message TEXT,
+    created_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_scheduled_task_target ON local_scheduled_task(task_type, target_id);
+
+-- 本機排程任務執行紀錄
+CREATE TABLE IF NOT EXISTS local_scheduled_task_log (
+    log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL,
+    trigger_type TEXT NOT NULL, -- SCHEDULE / STARTUP / MANUAL
+    start_time DATETIME NOT NULL,
+    end_time DATETIME,
+    status TEXT NOT NULL, -- RUNNING / SUCCESS / FAILED / SKIPPED
+    message TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_local_scheduled_task_log_task ON local_scheduled_task_log(task_id, log_id);

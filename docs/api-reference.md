@@ -1,6 +1,6 @@
 # API 參考文件
 
-本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **160 個 API、27 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
+本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **168 個 API、28 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
 
 ## 基本資訊
 
@@ -19,6 +19,7 @@
 - [連線設定](#connection)：12 個 API
 - [資料集](#dataset)：26 個 API
 - [檔案與磁碟](#file)：9 個 API
+- [本機排程任務](#schedule)：8 個 API
 - [共用標籤](#share)：9 個 API
 - [Spider 爬蟲與瀏覽器驗證](#spider)：42 個 API
 - [主題](#theme)：28 個 API
@@ -248,6 +249,27 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | --- | --- | --- | --- | --- |
 | GET | `/api/proxy-image` | 查詢資料 (`getImage`) | `Query: url: String` | `ResponseEntity<byte[]>` |
 
+<a id="schedule"></a>
+
+## 本機排程任務
+
+行為與參數說明見 [本機排程任務](scheduled-task.md)。
+
+### LocalScheduledTaskController
+
+[Controller 原始碼](../src/main/java/com/lsb/listProjectBackend/controller/schedule/LocalScheduledTaskController.java)
+
+| 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/local-scheduled-task/all` | 查詢清單 (`getAll`) | 無 | `List<LocalScheduledTaskTO>` |
+| GET | `/api/local-scheduled-task` | 查詢資料 (`getById`) | `Query: taskId: String` | `LocalScheduledTaskTO` |
+| GET | `/api/local-scheduled-task/by-target` | 依目標查詢，供功能頁使用 (`getByTarget`) | `Query: taskType: Global.LocalScheduledTaskType`<br>`Query: targetId: String`（選填） | `List<LocalScheduledTaskTO>` |
+| POST | `/api/local-scheduled-task/update` | 新增或更新並立即重新排程 (`update`) | `Body: req: LocalScheduledTaskTO` | `LocalScheduledTaskTO` |
+| DELETE | `/api/local-scheduled-task/delete` | 刪除任務與執行紀錄 (`delete`) | `Query: taskId: String` | `void` |
+| POST | `/api/local-scheduled-task/run` | 非同步立即執行一次 (`run`) | `Query: taskId: String` | `void` |
+| GET | `/api/local-scheduled-task/logs` | 查詢最近執行紀錄 (`getLogs`) | `Query: taskId: String`<br>`Query: limit: Integer`（選填，預設 20，上限 100） | `List<LocalScheduledTaskLogTO>` |
+| POST | `/api/local-scheduled-task/schedule/preview` | 驗證排程並預覽執行時間 (`previewSchedule`) | `Body: req: LocalSchedulePreviewReqTO` | `LocalSchedulePreviewTO` |
+
 <a id="share"></a>
 
 ## 共用標籤
@@ -441,6 +463,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `POST /api/api-config/delete` 仍以 JSON Body 傳入設定物件；並非 DELETE 或 Query 參數。
 - `GET /api/dataset/refresh`、`GET /api/group-dataset/refresh`與 `GET /api/disk/refresh` 具有更新行為；請依實際用途呼叫。
 - 檔案移動、開啟目錄與瀏覽器視窗操作發生在後端電腦。`/api/file/delete` 嘗試移至垃圾桶；非本地 UNC 路徑會被拒絕。
+- `POST /api/local-scheduled-task/run` 不等待執行完成；任務不存在回傳 404，執行中回傳 409。排程設定、時區或任務參數不合法時，`update` 與 `schedule/preview` 回傳 400。手動執行對停用中的任務也有效。
 - `GET /api/proxy-image` 成功回傳圖片位元組，Content-Type 為 `image/jpeg`，快取一天；失敗回傳 HTTP 400。
 - `GET /api/sys/is-alive` 成功為 HTTP 200；資料庫不可用為 503。`POST /api/sys/refresh-dynamic-datasource` 失敗為 500。
 - `LsbException` 由全域處理器依例外中的狀態碼回傳文字訊息；其他錯誤未在此宣告為固定格式。
@@ -482,6 +505,10 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/list-project-backend/
 - [GroupDatasetTO](../src/main/java/com/lsb/listProjectBackend/domain/dataset/GroupDatasetTO.java)
 - [HeadersMapTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HeadersMapTO.java)
 - [HeadersTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HeadersTO.java)
+- [LocalScheduledTaskLogTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalScheduledTaskLogTO.java)
+- [LocalScheduledTaskTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalScheduledTaskTO.java)
+- [LocalSchedulePreviewReqTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalSchedulePreviewReqTO.java)
+- [LocalSchedulePreviewTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalSchedulePreviewTO.java)
 - [ReplaceValueMapTO](../src/main/java/com/lsb/listProjectBackend/domain/common/ReplaceValueMapTO.java)
 - [SettingTO](../src/main/java/com/lsb/listProjectBackend/domain/common/SettingTO.java)
 - [ShareTagTO](../src/main/java/com/lsb/listProjectBackend/domain/share/ShareTagTO.java)

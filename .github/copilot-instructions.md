@@ -289,5 +289,6 @@ public class FooBarController {
 - `@UpdateTimestamp` 自動更新時間，entity 不需手動 set
 - MapStruct 一律使用 `@Mapper(config = SpringAndIgnoreUnmappedMapperConfig.class)`，由 Spring 管理 bean
 - Controller / ServiceImpl 一律使用 `@RequiredArgsConstructor` + `private final` 注入相依，不使用欄位 `@Autowired`
+- Repository 只能由 Service 層（`*ServiceImpl`）呼叫；Controller、Mapper、config、utils 等其他類別不得直接注入或呼叫 Repository，須透過 Service
 - Repository 命名：`findAll*`、`count*`，查詢一律用 `nativeQuery = true`
 - Enum 存資料庫用 `@Enumerated(EnumType.STRING)`，Enum 定義在 `utils/Global.java`

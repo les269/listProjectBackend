@@ -8,6 +8,8 @@ import com.lsb.listProjectBackend.entity.local.Setting;
 import com.lsb.listProjectBackend.mapper.common.SettingMapper;
 import com.lsb.listProjectBackend.repository.local.common.SettingRepository;
 import com.lsb.listProjectBackend.service.connection.DatabaseConfigService;
+import com.lsb.listProjectBackend.utils.Global;
+import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -57,5 +59,13 @@ public class SettingServiceImpl implements SettingService {
 
         Setting setting = settingMapper.toEntity(to);
         settingRepository.save(setting);
+    }
+
+    @Override
+    public String getCurrentDatabaseId() {
+        return settingRepository.findById(Global.CURRENT_DYNAMIC_DB_SETTING_NAME)
+                .map(Setting::getValue)
+                .filter(Utils::isNotBlank)
+                .orElse(Global.DEFAULT_DYNAMIC_DB_KEY);
     }
 }

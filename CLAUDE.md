@@ -40,6 +40,7 @@ This is the key concept. Full write-up: [spec/dynamic-datasource.md](spec/dynami
 Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spider`, `theme`) has a matching subpackage in every layer: `controller/<f>`, `service/<f>` (interface and `*ServiceImpl` side by side; the `service/impl/` path in the copilot instructions is outdated), `domain/<f>` (`*TO` DTOs), `mapper/<f>`, `entity/dynamic/<f>`, `repository/dynamic/<f>`.
 
 - Mappers: `@Mapper(config = SpringAndIgnoreUnmappedMapperConfig.class)`. Keep all entity↔TO mapping in MapStruct.
+- Repositories may only be called from the Service layer (`*ServiceImpl`). Controllers, mappers, config, utils, and other non-service classes must not inject or call repositories directly; go through a Service instead.
 - Repositories use `nativeQuery = true` `@Query` methods. JSON columns use `@JdbcTypeCode(SqlTypes.JSON)`. Enums are stored with `@Enumerated(EnumType.STRING)` and defined in `utils/Global.java`, which also holds shared constants.
 - Controllers: `@CrossOrigin("*") @RestController @RequestMapping("api")`, with routes like `/api/foo-bar/all`, `/api/foo-bar?id=`, `POST /api/foo-bar/update`, `DELETE /api/foo-bar/delete?id=`, `/api/foo-bar/in-use?id=`.
 - Injection is by constructor only (`@RequiredArgsConstructor` + `private final`).

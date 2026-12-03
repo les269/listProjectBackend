@@ -19,7 +19,7 @@ Use the Gradle wrapper from the repository root with a Java 21+ JDK. Gradle is t
 On Unix, substitute `./gradlew` for `.\gradlew.bat`.
 
 ## Coding Style & Naming Conventions
-Use UTF-8, four-space indentation, `PascalCase` class names, and `camelCase` methods and fields. Follow nearby formatting. Use established suffixes: `Controller`, `Service`/`ServiceImpl`, `Repository`, `Mapper`, and `TO`. Prefer constructor injection, matching existing Lombok `@RequiredArgsConstructor` usage. Keep persistence mapping in MapStruct mappers. No formatter or lint task is configured.
+Use UTF-8, four-space indentation, `PascalCase` class names, and `camelCase` methods and fields. Follow nearby formatting. Use established suffixes: `Controller`, `Service`/`ServiceImpl`, `Repository`, `Mapper`, and `TO`. Prefer constructor injection, matching existing Lombok `@RequiredArgsConstructor` usage. Keep persistence mapping in MapStruct mappers. Repositories may only be called from the Service layer (`*ServiceImpl`); controllers, mappers, config, utils, and other classes must go through a Service instead of injecting repositories. No formatter or lint task is configured.
 
 ## Database Operations in Loops
 - 禁止在任何迴圈結構中操作資料庫，包含 `for`、enhanced `for`、`while`、`do-while`、`forEach`、Stream／平行 Stream 的回呼，以及迴圈內呼叫的方法所間接執行的 DB 操作。

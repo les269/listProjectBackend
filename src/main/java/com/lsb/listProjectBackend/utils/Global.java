@@ -240,4 +240,36 @@ public class Global {
         END_CURRENT_YEAR, // 當年的最後一刻 (例如 2026-12-31 23:59:59)
         RELATIVE_OFFSET // 相對偏移 (當前時間 +- 某個時間量)
     }
+
+    /** 本機排程任務類型（存於 local DB 的 local_scheduled_task）。 */
+    public enum LocalScheduledTaskType {
+        DISK_REFRESH, // 刷新 disk 表的容量資訊
+        SQLITE_BACKUP // 以 VACUUM INTO 備份 SQLite
+    }
+
+    /** 排程任務執行狀態。 */
+    public enum ScheduledTaskStatus {
+        RUNNING, SUCCESS, FAILED, SKIPPED
+    }
+
+    /** 排程方式。 */
+    public enum ScheduleType {
+        NONE, // 不排程，只能手動或啟動時執行
+        ONCE, // 儲存後延遲 interval_value interval_unit 執行一次，執行後自動停用
+        INTERVAL // 從 start_time 起每隔 interval_value interval_unit 執行
+    }
+
+    /** 排程任務觸發方式。 */
+    public enum ScheduledTaskTriggerType {
+        SCHEDULE, // 依排程時間觸發
+        STARTUP, // 應用程式啟動時強制執行
+        MANUAL // 使用者手動執行
+    }
+
+    /** SQLITE_BACKUP 的 target_id：備份 local DB 本身。 */
+    public static final String SQLITE_BACKUP_TARGET_LOCAL = "LOCAL";
+    /** SQLITE_BACKUP 的 target_id：備份執行當下選定的 dynamic DB。 */
+    public static final String SQLITE_BACKUP_TARGET_CURRENT = "CURRENT";
+    /** 每個本機排程任務保留的執行紀錄筆數。 */
+    public static final int LOCAL_SCHEDULED_TASK_LOG_KEEP = 100;
 }
