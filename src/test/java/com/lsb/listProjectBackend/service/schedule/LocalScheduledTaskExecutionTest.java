@@ -80,6 +80,20 @@ class LocalScheduledTaskExecutionTest {
             scheduledJobs.put(call.<LocalScheduledTaskTO>getArgument(0).taskId(), call.getArgument(1));
             return null;
         }).when(manager).reschedule(any(), any());
+        when(manager.isEnabled()).thenReturn(true);
+    }
+
+    @Test
+    void onReadyDoesNothingWhenScheduleDisabled() {
+        store("t1", Global.ScheduleType.INTERVAL, START, 1, 1);
+        when(manager.isEnabled()).thenReturn(false);
+
+        service.onReady();
+
+        verify(tasks, never()).markRunningAsFailed(any());
+        verify(logs, never()).markRunningAsFailed(any(), any());
+        verify(manager, never()).reschedule(any(), any());
+        verify(manager, never()).runAsync(any());
     }
 
     @Test

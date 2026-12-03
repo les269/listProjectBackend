@@ -159,9 +159,15 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
      * <li>ONCE 且 forceRunOnStartup = 1：啟動時的執行即視為這一次，不再依原時間排程</li>
      * <li>ONCE 已過期：依原時間排程，Spring 會立即補跑</li>
      * </ul>
+     * app.local-schedule.enabled = false 時什麼都不做：不載入任務，也不清理 RUNNING，
+     * 以免把另一個共用 local DB 的程序正在執行的紀錄誤標為 FAILED。
      */
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
+        if (!manager.isEnabled()) {
+            log.info("app.local-schedule.enabled = false，不載入本機排程任務");
+            return;
+        }
         try {
             // 把上次中斷而殘留 RUNNING 的任務與紀錄標為 FAILED
             taskRepository.markRunningAsFailed(INTERRUPTED_MESSAGE);

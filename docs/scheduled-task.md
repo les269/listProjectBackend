@@ -192,6 +192,10 @@ PostgreSQL 不支援備份。
 
 ## 執行行為
 
+- 排程只在 `app.local-schedule.enabled = true` 的程序執行。正式區與測試區在同一台電腦共用 local DB，所以預設為 `false`（`application.yml`），只有 `application-prod.yml` 開啟。關閉時：
+  - 啟動時不載入任務、不執行 `forceRunOnStartup`、不把 `RUNNING` 改為 `FAILED`（避免誤標另一個程序正在執行的紀錄）。
+  - 儲存任務照常寫入 DB，但不會註冊排程。正式區要重新啟動才會套用從測試區修改的設定。
+  - 仍可手動執行。
 - 應用程式啟動完成（`ApplicationReadyEvent`）後，載入所有啟用中的任務。
 - 上次因重啟而中斷、狀態仍是 `RUNNING` 的任務與紀錄，在啟動時會改為 `FAILED`。
 - INTERVAL 在停機期間錯過的執行不補跑；需要的話請開啟 `forceRunOnStartup`。ONCE 一律補跑。

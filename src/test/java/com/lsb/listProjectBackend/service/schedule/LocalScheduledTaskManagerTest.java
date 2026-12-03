@@ -30,7 +30,7 @@ class LocalScheduledTaskManagerTest {
     private final TaskScheduler scheduler = mock(TaskScheduler.class);
     private final Runnable job = mock(Runnable.class);
     private final ScheduledFuture<?> future = mock(ScheduledFuture.class);
-    private final LocalScheduledTaskManager manager = new LocalScheduledTaskManager(scheduler);
+    private final LocalScheduledTaskManager manager = new LocalScheduledTaskManager(scheduler, true);
 
     @BeforeEach
     void setup() {
@@ -100,6 +100,19 @@ class LocalScheduledTaskManagerTest {
         manager.runAsync(job);
 
         verify(scheduler).schedule(same(job), any(Instant.class));
+    }
+
+    @Test
+    void disabledManagerDoesNotRegisterButStillRunsManually() {
+        LocalScheduledTaskManager disabled = new LocalScheduledTaskManager(scheduler, false);
+
+        disabled.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
+                START, false, true), job);
+        disabled.runAsync(job);
+
+        verify(scheduler, never()).schedule(any(Runnable.class), any(Trigger.class));
+        verify(scheduler).schedule(same(job), any(Instant.class));
+        assertTrue(disabled.scheduledTaskIds().isEmpty());
     }
 
     @Test

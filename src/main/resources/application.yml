@@ -24,3 +24,8 @@ server:
   servlet:
     context-path: /list-project-backend
   port: 8081
+
+app:
+  local-schedule:
+    # 正式區與測試區在同一台電腦共用 local DB，只讓正式區（prod profile）執行排程
+    enabled: false

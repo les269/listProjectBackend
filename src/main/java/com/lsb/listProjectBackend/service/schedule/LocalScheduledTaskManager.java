@@ -5,6 +5,7 @@ import com.lsb.listProjectBackend.utils.Global;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,9 @@ import java.util.concurrent.ScheduledFuture;
  * <p>
  * 優先順序：停用（enabled = 0）的任務不會被載入，因此不排程、不在啟動時執行、不補跑；只能手動執行。
  * <p>
+ * 正式區與測試區在同一台電腦共用 local DB，因此以 {@code app.local-schedule.enabled} 控制
+ * 這個程序是否負責排程（預設 false，只有 prod profile 開啟）。關閉時不註冊任何排程，但仍可手動執行。
+ * <p>
  * 內部自建 {@link ThreadPoolTaskScheduler}，不註冊為 Spring bean，
  * 以免它（同時是 Executor）取代 Spring Boot 自動設定的 applicationTaskExecutor。
  */
@@ -31,15 +35,17 @@ public class LocalScheduledTaskManager implements DisposableBean {
 
     private final TaskScheduler taskScheduler;
     private final ThreadPoolTaskScheduler threadPoolTaskScheduler;
+    private final boolean enabled;
     private final Map<String, ScheduledFuture<?>> futures = new ConcurrentHashMap<>();
 
     @Autowired
-    public LocalScheduledTaskManager() {
-        this(createScheduler());
+    public LocalScheduledTaskManager(@Value("${app.local-schedule.enabled:false}") boolean enabled) {
+        this(createScheduler(), enabled);
     }
 
-    LocalScheduledTaskManager(TaskScheduler taskScheduler) {
+    LocalScheduledTaskManager(TaskScheduler taskScheduler, boolean enabled) {
         this.taskScheduler = taskScheduler;
+        this.enabled = enabled;
         this.threadPoolTaskScheduler = taskScheduler instanceof ThreadPoolTaskScheduler pool ? pool : null;
     }
 
@@ -54,10 +60,15 @@ public class LocalScheduledTaskManager implements DisposableBean {
         return scheduler;
     }
 
-    /** 依最新設定重新註冊，到時間執行 job；停用或 NONE 的任務只會被取消。 */
+    /** 這個程序是否負責排程（app.local-schedule.enabled）。 */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /** 依最新設定重新註冊，到時間執行 job；停用或 NONE 的任務只會被取消。排程關閉時一律不註冊。 */
     public synchronized void reschedule(LocalScheduledTaskTO task, Runnable job) {
         cancel(task.taskId());
-        if (Boolean.FALSE.equals(task.enabled()) || task.scheduleType() == null
+        if (!enabled || Boolean.FALSE.equals(task.enabled()) || task.scheduleType() == null
                 || task.scheduleType() == Global.ScheduleType.NONE || task.startTime() == null) {
             return;
         }

@@ -25,3 +25,7 @@ server:
   servlet:
     context-path: /list-project-backend
   port: 8080
+
+app:
+  local-schedule:
+    enabled: true
