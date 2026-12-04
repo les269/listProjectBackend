@@ -1,6 +1,6 @@
 # API 參考文件
 
-本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **168 個 API、28 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
+本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **163 個 API、27 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
 
 ## 基本資訊
 
@@ -21,7 +21,7 @@
 - [檔案與磁碟](#file)：9 個 API
 - [本機排程任務](#schedule)：8 個 API
 - [共用標籤](#share)：9 個 API
-- [Spider 爬蟲與瀏覽器驗證](#spider)：42 個 API
+- [Spider 爬蟲](#spider)：37 個 API
 - [主題](#theme)：28 個 API
 
 <a id="common"></a>
@@ -292,19 +292,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 
 <a id="spider"></a>
 
-## Spider 爬蟲與瀏覽器驗證
-
-### BrowserVerificationController
-
-[Controller 原始碼](../src/main/java/com/lsb/listProjectBackend/controller/spider/BrowserVerificationController.java)
-
-| 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
-| --- | --- | --- | --- | --- |
-| POST | `/api/spider/browser-verification` | 1. 開啟驗證瀏覽器 (`start`) | `Body: request: StartRequest` | `Session` |
-| GET | `/api/spider/browser-verification/{sessionId}/status` | 2. 查詢瀏覽器驗證狀態 (`status`) | `Path: sessionId: String` | `Status` |
-| POST | `/api/spider/browser-verification/{sessionId}/test-jsoup` | 3. 獨立測試 Jsoup (`testJsoup`) | `Path: sessionId: String` | `Status` |
-| POST | `/api/spider/browser-verification/{sessionId}/complete` | 4. 確認驗證並儲存 (`complete`) | `Path: sessionId: String`<br>`Body: request: CompleteRequest` | `Saved` |
-| DELETE | `/api/spider/browser-verification/{sessionId}` | 5. 取消驗證 (`cancel`) | `Path: sessionId: String` | `void` |
+## Spider 爬蟲
 
 ### SpiderConfigController
 
@@ -467,7 +455,6 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `GET /api/proxy-image` 成功回傳圖片位元組，Content-Type 為 `image/jpeg`，快取一天；失敗回傳 HTTP 400。
 - `GET /api/sys/is-alive` 成功為 HTTP 200；資料庫不可用為 503。`POST /api/sys/refresh-dynamic-datasource` 失敗為 500。
 - `LsbException` 由全域處理器依例外中的狀態碼回傳文字訊息；其他錯誤未在此宣告為固定格式。
-- 瀏覽器驗證須啟用 `SPIDER_BROWSER_VERIFICATION_ENABLED=true`。依序開啟 session、查詢 status、測試 Jsoup、complete 儲存，或 DELETE 取消。`test-jsoup` 回傳 HTTP 200 不代表驗證成功，需讀取結果狀態；詳見 [瀏覽器驗證](browser-verification.md)。
 
 ## 呼叫範例
 
@@ -484,10 +471,9 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/list-project-backend/
 
 ## DTO 與列舉型別索引
 
-下列連結提供請求／回應物件欄位與列舉定義。巢狀型別 `StartRequest`、`CompleteRequest`、`Session`、`Status`、`Saved` 定義於 `BrowserVerificationTO.java`。Java 型別不等同完整 JSON 契約；序列化註解與 Service 行為仍需一併參照。
+下列連結提供請求／回應物件欄位與列舉定義。Java 型別不等同完整 JSON 契約；序列化註解與 Service 行為仍需一併參照。
 
 - [ApiRequestConfigTO](../src/main/java/com/lsb/listProjectBackend/domain/connection/ApiRequestConfigTO.java)
-- [BrowserVerificationTO](../src/main/java/com/lsb/listProjectBackend/domain/spider/BrowserVerificationTO.java)
 - [ConnectionTestReqTO](../src/main/java/com/lsb/listProjectBackend/domain/connection/ConnectionTestReqTO.java)
 - [ConnectionTestResultTO](../src/main/java/com/lsb/listProjectBackend/domain/connection/ConnectionTestResultTO.java)
 - [CookieListMapTO](../src/main/java/com/lsb/listProjectBackend/domain/common/CookieListMapTO.java)
