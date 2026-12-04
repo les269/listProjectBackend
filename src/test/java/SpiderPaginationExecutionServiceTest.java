@@ -1,6 +1,7 @@
 import com.jayway.jsonpath.DocumentContext;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationTO;
+import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionRule;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ParamSetting;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationConfig;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationDataPK;
@@ -32,11 +33,14 @@ class SpiderPaginationExecutionServiceTest {
     private SpiderPaginationConfig configure() {
         var config = new SpiderPaginationConfig();
         config.setGroupIdTemplate("anime-2026");
-        config.setDataIdKey("id");
+        config.setItemRuleKey("items");
+        config.setItemIdPath("id");
         config.setStartUrl("https://example.test/page/1");
         config.setNextPageUrlKey("next");
         config.setExtractionRuleMode(Global.ExtractionRuleMode.JSON_PATH);
-        config.setExtractionRuleList(List.of());
+        var itemsRule = new ExtractionRule();
+        itemsRule.setKey("items");
+        config.setExtractionRuleList(List.of(itemsRule));
         config.setRequestIntervalMs(100L);
         var parameter = new ParamSetting();
         parameter.setParamKey("year");
@@ -77,7 +81,7 @@ class SpiderPaginationExecutionServiceTest {
         assertTrue(config.isRetainHistory());
         addOldRecord("test", "anime-2026");
         doAnswer(call -> {
-            call.<DocumentContext>getArgument(5).put("$", "id", "new");
+            call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "new")));
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
 
@@ -101,7 +105,7 @@ class SpiderPaginationExecutionServiceTest {
         addOldRecord("another-pagination", "anime-2026");
         doAnswer(call -> {
             verify(data, never()).synchronize(anyList(), anyList());
-            call.<DocumentContext>getArgument(5).put("$", "id", "new");
+            call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "new")));
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
 
@@ -140,7 +144,7 @@ class SpiderPaginationExecutionServiceTest {
                 throw new IllegalStateException("request failed");
             }
             var result = call.<DocumentContext>getArgument(5);
-            result.put("$", "id", "new");
+            result.put("$", "items", List.of(Map.of("id", "new")));
             result.put("$", "next", "https://example.test/page/2");
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
@@ -161,8 +165,7 @@ class SpiderPaginationExecutionServiceTest {
             verify(data, times(1)).getBySpiderPaginationId("test");
             String url = call.getArgument(0);
             DocumentContext result = call.getArgument(5);
-            result.put("$", "id", url.endsWith("/1") ? "a" : "b");
-            result.put("$", "title", "complete extracted data");
+            result.put("$", "items", List.of(Map.of("id", url.endsWith("/1") ? "a" : "b", "title", "complete extracted data")));
             if (url.endsWith("/1")) result.put("$", "next", "https://example.test/page/2");
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
@@ -185,7 +188,7 @@ class SpiderPaginationExecutionServiceTest {
         year.setStaticList(List.of("2025", "2026"));
         config.setParamSettings(new java.util.ArrayList<>(List.of(year)));
         doAnswer(call -> {
-            call.<DocumentContext>getArgument(5).put("$", "id", "same-id");
+            call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "same-id")));
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
         assertEquals(2, service.execute("test").size());
@@ -201,7 +204,7 @@ class SpiderPaginationExecutionServiceTest {
         configure();
         doAnswer(call -> {
             var result = call.<DocumentContext>getArgument(5);
-            result.put("$", "id", "a");
+            result.put("$", "items", List.of(Map.of("id", "a")));
             result.put("$", "next", "https://example.test/page/1");
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
@@ -212,9 +215,97 @@ class SpiderPaginationExecutionServiceTest {
         verify(data, never()).deleteBySpiderPaginationId(anyString());
     }
 
+    private void answerItems(Object items) throws Exception {
+        doAnswer(call -> {
+            call.<DocumentContext>getArgument(5).put("$", "items", items);
+            return null;
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+    }
+
+    @Test
+    void eachItemBecomesOneRecordAndDuplicateIdsKeepFirst() throws Exception {
+        configure().setItemIdPath("$.meta.id");
+        answerItems(List.of(
+                Map.of("meta", Map.of("id", 17754), "name", "#Compass 2.0", "url", "https://anidb.net/anime/17754"),
+                Map.of("meta", Map.of("id", 2), "name", "second"),
+                Map.of("meta", Map.of("id", 17754), "name", "duplicate")));
+
+        var result = service.execute("test");
+
+        assertEquals(List.of("17754", "2"), result.stream().map(SpiderPaginationDataTO::dataId).toList());
+        assertEquals("#Compass 2.0", result.getFirst().data().get("name"));
+        assertEquals("https://anidb.net/anime/17754", result.getFirst().data().get("url"));
+        assertFalse(result.getFirst().data().containsKey("next"));
+    }
+
+    @Test
+    void scalarItemsUseThemselvesAsIdWhenIdPathIsBlank() throws Exception {
+        configure().setItemIdPath("");
+        answerItems(List.of("https://example.test/a", "https://example.test/b"));
+
+        var result = service.execute("test");
+
+        assertEquals(List.of("https://example.test/a", "https://example.test/b"),
+                result.stream().map(SpiderPaginationDataTO::dataId).toList());
+        assertEquals(Map.of("items", "https://example.test/a"), result.getFirst().data());
+    }
+
+    @Test
+    void nextPageUrlListIsUnwrappedAndEmptyListStops() throws Exception {
+        configure();
+        doAnswer(call -> {
+            DocumentContext result = call.getArgument(5);
+            boolean first = call.<String>getArgument(0).endsWith("/1");
+            result.put("$", "items", List.of(Map.of("id", first ? "a" : "b")));
+            result.put("$", "next", first ? List.of("https://example.test/page/2") : List.of());
+            return null;
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+
+        assertEquals(List.of("a", "b"), service.execute("test").stream().map(SpiderPaginationDataTO::dataId).toList());
+        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+    }
+
+    @Test
+    void multipleNextPageUrlsFail() throws Exception {
+        configure();
+        doAnswer(call -> {
+            DocumentContext result = call.getArgument(5);
+            result.put("$", "items", List.of(Map.of("id", "a")));
+            result.put("$", "next", List.of("https://example.test/page/2", "https://example.test/page/3"));
+            return null;
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+
+        assertThrows(Exception.class, () -> service.execute("test"));
+        verify(requests, times(1)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+    }
+
+    @Test
+    void singleObjectIsOneItemAndMissingItemsMeansEmptyPage() throws Exception {
+        configure();
+        doAnswer(call -> {
+            DocumentContext result = call.getArgument(5);
+            if (call.<String>getArgument(0).endsWith("/1")) {
+                result.put("$", "items", Map.of("id", "only"));
+                result.put("$", "next", "https://example.test/page/2");
+            }
+            return null;
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+
+        assertEquals(List.of("only"), service.execute("test").stream().map(SpiderPaginationDataTO::dataId).toList());
+        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+    }
+
+    @Test
+    void ruleKeyMustExistInExtractionRules() throws Exception {
+        configure().setItemRuleKey("unknown");
+        assertThrows(Exception.class, () -> service.execute("test"));
+        verify(requests, never()).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+    }
+
     @Test
     void missingDataIdDoesNotWriteAnything() throws Exception {
         configure();
+        answerItems(List.of(Map.of("id", "a"), Map.of("name", "no id")));
         assertThrows(Exception.class, () -> service.execute("test"));
         verify(data, never()).update(any());
         verify(data, never()).updateAll(anyList());
@@ -233,8 +324,7 @@ class SpiderPaginationExecutionServiceTest {
         stored.put(List.of("test", "anime-2026", "a"), old);
         doAnswer(call -> {
             var result = call.<DocumentContext>getArgument(5);
-            result.put("$", "id", "a");
-            result.put("$", "title", "new");
+            result.put("$", "items", List.of(Map.of("id", "a", "title", "new")));
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
         assertTrue(service.execute("test").isEmpty());
@@ -261,7 +351,7 @@ class SpiderPaginationExecutionServiceTest {
         doAnswer(call -> {
             var result = call.<DocumentContext>getArgument(5);
             boolean first = call.<String>getArgument(0).endsWith("/1");
-            result.put("$", "id", first ? "a" : "b");
+            result.put("$", "items", List.of(Map.of("id", first ? "a" : "b")));
             if (first) result.put("$", "next", "https://example.test/page/2");
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
@@ -285,7 +375,7 @@ class SpiderPaginationExecutionServiceTest {
                     Map.of("id", "a"), oldTime, oldTime, oldTime));
         }
         doAnswer(call -> {
-            call.<DocumentContext>getArgument(5).put("$", "id", "a");
+            call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "a")));
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
 
@@ -301,7 +391,7 @@ class SpiderPaginationExecutionServiceTest {
     void separateExecutionsEachStartWithoutWaiting() throws Exception {
         configure();
         doAnswer(call -> {
-            call.<DocumentContext>getArgument(5).put("$", "id", "a");
+            call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "a")));
             return null;
         }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
         service.execute("test");

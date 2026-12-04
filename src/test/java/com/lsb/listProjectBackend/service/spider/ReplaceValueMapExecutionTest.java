@@ -155,7 +155,8 @@ class ReplaceValueMapExecutionTest {
         when(data.updateAll(anyList())).thenAnswer(call -> call.getArgument(0));
         var config = new SpiderPaginationConfig();
         config.setGroupIdTemplate("group");
-        config.setDataIdKey("id");
+        // 以替換後的 gender 作為項目：兩頁都替換成「男」才會被同組去重為一筆。
+        config.setItemRuleKey("gender");
         config.setStartUrl("https://example.test/1");
         config.setNextPageUrlKey("next");
         config.setExtractionRuleMode(Global.ExtractionRuleMode.JSON_PATH);
@@ -178,8 +179,8 @@ class ReplaceValueMapExecutionTest {
 
         var results = service.execute("pages");
 
-        assertEquals(2, results.size());
-        assertTrue(results.stream().allMatch(row -> "男".equals(row.data().get("gender"))));
+        assertEquals(List.of("男"), results.stream().map(row -> row.dataId()).toList());
+        assertEquals(Map.of("gender", "男"), results.getFirst().data());
         var order = inOrder(repository, first, second);
         order.verify(repository).findAllById(Set.of("gender"));
         order.verify(first).get();

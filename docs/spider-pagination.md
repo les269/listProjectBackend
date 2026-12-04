@@ -7,17 +7,36 @@ POST /api/spider/execute-pagination?spiderPaginationId=anime&force=false
 ```
 
 回傳本次成功寫入的 `SpiderPaginationDataTO` 列表；跳過更新的資料不包含在回傳值。
-每頁成功後即儲存，後續失敗會拋出錯誤，但保留已成功的頁面。
+抓取期間不寫入資料庫，所有參數組執行完後才一次批次儲存。
+中途失敗時，會先儲存已抓到的資料再拋出錯誤；失敗那一組已抓到的部分不會寫入 `lastSuccessTime`，下次執行會重抓，該組的舊資料也不會被刪除。
 
 ## 資料與翻頁
 
 - `paramSettings` 依 `seq` 排序，展開為參數的所有組合。沒有參數時執行一次。
 - `groupIdTemplate`、`startUrl` 使用 `{{$.year}}` 等 JSONPath 範本注入目前參數。
-- 每頁獨立擷取一份物件，從 `dataIdKey`（普通 key 或 JSONPath）取得單筆資料 ID。
-- 整份擷取結果存入 `data`；主鍵為 `(spiderPaginationId, groupId, dataId)`。
+- 每頁獨立擷取一份物件，再由 `itemRuleKey`、`itemIdPath` 拆成多筆項目，一個項目存一筆；主鍵為 `(spiderPaginationId, groupId, dataId)`。
+
+### 項目設定
+
+```json
+{ "itemRuleKey": "items", "itemIdPath": "id" }
+```
+
+- `itemRuleKey`：`extractionRuleList` 中任一規則的 key（必填，且須存在），不限產生方式（`EXTRACT_OBJECTS`、JSON_PATH 陣列等皆可）。
+  輸出為陣列時逐項處理；非陣列的單一值或物件視為一筆；null 或缺少時該頁沒有資料，仍繼續翻頁。
+- `itemIdPath`：相對於單一項目的 key 或 JSONPath（如 `id`、`$.meta.id`），取得的值即為 `dataId`。
+  空白時以項目本身作為 `dataId`（適用字串陣列）。取不到值、或取到物件／陣列時回報錯誤。
+- `data`：物件項目整個存入；單一值項目存為 `{ "<itemRuleKey>": 值 }`。頁面層級欄位（如下一頁網址）不會存入。
+- 同一組內重複的 `dataId` 保留第一筆（翻頁期間列表變動時可能發生）。
+- ID 需要轉換（例如從網址取出數字）時，在產生陣列的規則 pipeline 中處理。
+
+範例：HTML 以 `EXTRACT_OBJECTS` 產生 `items = [{ "id": "17754", "name": "...", "url": "https://anidb.net/anime/17754" }]`，
+設定 `itemRuleKey = items`、`itemIdPath = id`，即存成 `dataId = 17754`，dataset 可用 `urlKey = url` 接續抓詳細頁。
+
+### 翻頁
 - `nextPageUrlKey` 為下一頁 URL 的 key 或 JSONPath；空白設定、缺少欄位、null、空字串或空列表皆終止翻頁。
 - 下一頁可用相對 URL；同一組參數重複 URL 時會停止並回報錯誤。
-- `dataIdKey`、`nextPageUrlKey` 可讀取單一值或單元素列表；多元素列表會回報錯誤。
+- `nextPageUrlKey` 可讀取單一值或單元素列表；多元素列表會回報錯誤。
 - Headers、Cookies 使用 `SPIDER_PAGINATION` 類型與 `spiderPaginationId` 關聯。
 - `requestIntervalMs` 在後續請求前等待，跨參數組也計入；不控制不同執行任務間的流量。
 
@@ -44,6 +63,7 @@ PostgreSQL：加入並填妥 `group_id`，設為 NOT NULL，再將原主鍵改�
 `PRIMARY KEY (spider_pagination_id, group_id, data_id)`。
 
 SQLite：建立具有新三欄主鍵的表，將舊資料連同指定的 groupId 複製過去，確認後切換表名。
-舊設定 JSON 中的 `dataIdTemplate` 需改為 `groupIdTemplate`，另補上 `dataIdKey`。
+舊設定 JSON 中的 `dataIdTemplate` 需改為 `groupIdTemplate`；`dataIdKey` 已移除，改設定 `itemRuleKey`、`itemIdPath`。
+以 `dataIdKey` 產生的舊資料為一頁一筆，與現行一項目一筆不相容，請刪除後重新執行。
 
 單筆查詢、刪除及存在檢查 API 現在都需要 `spiderPaginationId`、`groupId`、`dataId` 三個參數。

@@ -20,7 +20,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,10 +45,11 @@ public class SpiderPaginationExecutionService {
     /** 執行入口：準備設定、展開參數，再依序執行各組分頁。 */
     public List<SpiderPaginationDataTO> execute(String spiderPaginationId, boolean force) throws Exception {
         ExecutionContext context = createExecutionContext(spiderPaginationId, force);
-        Map<List<String>, SpiderPaginationDataTO> existing = new LinkedHashMap<>();
-        dataService.getBySpiderPaginationId(spiderPaginationId)
-                .forEach(record -> existing.put(List.of(record.groupId(), record.dataId()), record));
-        Map<List<String>, SpiderPaginationDataTO> pending = new LinkedHashMap<>();
+        Map<String, Map<String, SpiderPaginationDataTO>> existing = new LinkedHashMap<>();
+        dataService.getBySpiderPaginationId(spiderPaginationId).forEach(record -> existing
+                .computeIfAbsent(record.groupId(), groupId -> new LinkedHashMap<>())
+                .put(record.dataId(), record));
+        Map<String, Map<String, SpiderPaginationDataTO>> pending = new LinkedHashMap<>();
         Set<String> completedGroups = new HashSet<>();
         List<Map<String, Object>> combinations = parameterService.expand(
                 context.getConfig().getParamSettings(), LocalDateTime.now());
@@ -72,23 +72,24 @@ public class SpiderPaginationExecutionService {
      * 批次儲存本次結果；不保留歷史時，只清理完整抓取成功的參數組。
      *
      * @param context 本次執行的 pagination ID、設定與連線資訊
-     * @param records 資料庫既有資料加上本次抓取結果；key 為 [groupId, dataId]，value 為該筆資料的最新內容
-     * @param pending 本次抓到、待寫入的資料；key 同為 [groupId, dataId]，包含失敗組別已抓到的部分結果
+     * @param existing 資料庫既有資料；groupId → (dataId → 資料)
+     * @param pending 本次抓到、待寫入的資料；groupId → (dataId → 資料)，包含失敗組別已抓到的部分結果
      * @param completedGroups 本次已完整抓完所有分頁的 groupId，不包含被跳過或抓取失敗的組別
      * @return 本次寫入後的資料，包含資料庫產生的時間欄位
      */
     private List<SpiderPaginationDataTO> persistPages(ExecutionContext context,
-            Map<List<String>, SpiderPaginationDataTO> records,
-            Map<List<String>, SpiderPaginationDataTO> pending, Set<String> completedGroups) {
-        List<SpiderPaginationDataTO> updates = new ArrayList<>(pending.values());
+            Map<String, Map<String, SpiderPaginationDataTO>> existing,
+            Map<String, Map<String, SpiderPaginationDataTO>> pending, Set<String> completedGroups) {
+        List<SpiderPaginationDataTO> updates = pending.values().stream()
+                .flatMap(group -> group.values().stream()).toList();
         if (context.getConfig().isRetainHistory()) {
             return updates.isEmpty() ? List.of() : dataService.updateAll(updates);
         }
-        // 已完整抓完的組別中，舊資料存在但本次沒有抓到的 key，即為待刪除資料。
-        // key.get(0) 是 groupId，key.get(1) 是 dataId。
-        List<SpiderPaginationDataPK> idsToDelete = records.keySet().stream()
-                .filter(key -> completedGroups.contains(key.get(0)) && !pending.containsKey(key))
-                .map(key -> new SpiderPaginationDataPK(context.getSpiderPaginationId(), key.get(0), key.get(1)))
+        // 已完整抓完的組別中，舊資料存在但本次沒有抓到的 dataId，即為待刪除資料。
+        List<SpiderPaginationDataPK> idsToDelete = completedGroups.stream()
+                .flatMap(groupId -> existing.getOrDefault(groupId, Map.of()).keySet().stream()
+                        .filter(dataId -> !pending.get(groupId).containsKey(dataId))
+                        .map(dataId -> new SpiderPaginationDataPK(context.getSpiderPaginationId(), groupId, dataId)))
                 .toList();
         return updates.isEmpty() && idsToDelete.isEmpty() ? List.of()
                 : dataService.synchronize(updates, idsToDelete);
@@ -113,15 +114,15 @@ public class SpiderPaginationExecutionService {
 
     /** 一組參數決定 groupId 與起始 URL；重複網址檢查僅限於這一組。 */
     private void executeGroup(ExecutionContext context, Map<String, Object> params,
-            Map<List<String>, SpiderPaginationDataTO> records,
-            Map<List<String>, SpiderPaginationDataTO> pending, Set<String> completedGroups)
+            Map<String, Map<String, SpiderPaginationDataTO>> existing,
+            Map<String, Map<String, SpiderPaginationDataTO>> pending, Set<String> completedGroups)
             throws Exception {
         String groupId = JsonUtils.replaceValueByJsonPath(context.getConfig().getGroupIdTemplate(), params);
-        List<SpiderPaginationDataTO> existing = records.values().stream()
-                .filter(record -> groupId.equals(record.groupId())).toList();
+        Map<String, SpiderPaginationDataTO> existingInGroup = existing.getOrDefault(groupId, Map.of());
         LocalDateTime lastSuccessTime = null;
-        if (!existing.isEmpty() && existing.stream().allMatch(record -> record.lastSuccessTime() != null)) {
-            lastSuccessTime = existing.stream().map(SpiderPaginationDataTO::lastSuccessTime)
+        if (!existingInGroup.isEmpty()
+                && existingInGroup.values().stream().allMatch(record -> record.lastSuccessTime() != null)) {
+            lastSuccessTime = existingInGroup.values().stream().map(SpiderPaginationDataTO::lastSuccessTime)
                     .min(LocalDateTime::compareTo).orElse(null);
         }
         if (!updatePolicy.shouldUpdate(lastSuccessTime, context.getConfig(), params, LocalDateTime.now(),
@@ -133,31 +134,30 @@ public class SpiderPaginationExecutionService {
         completedGroups.remove(groupId);
         var visited = new HashSet<String>();
         var nextPageUrlKey = context.getConfig().getNextPageUrlKey();
-        List<SpiderPaginationDataTO> saved = new ArrayList<>();
+        // 本組結果直接作為 pending 的內容，失敗時已抓到的部分也會被儲存。
+        Map<String, SpiderPaginationDataTO> saved = new LinkedHashMap<>();
+        pending.put(groupId, saved);
         while (Utils.isNotBlank(url)) {
             if (!visited.add(url)) {
                 throw new LsbException("Repeated pagination URL in group " + groupId + ": " + url);
             }
             DocumentContext result = fetchPage(context, url);
-            // 直接使用擷取到的下一頁網址；沒有值時結束翻頁。
+            // 直接使用擷取到的下一頁網址；沒有值或空列表時結束翻頁，單元素列表取該元素。
             Object next = JsonUtils.getValueOrNull(result, nextPageUrlKey);
-            SpiderPaginationDataTO record = collectPage(context, groupId, url, result, records);
-            var key = List.of(groupId, record.dataId());
-            records.put(key, record);
-            pending.put(key, record);
-            saved.add(record);
+            if (next instanceof List<?> list) {
+                if (list.size() > 1) {
+                    throw new LsbException("Multiple next page URLs at " + nextPageUrlKey + " for " + url);
+                }
+                next = list.isEmpty() ? null : list.getFirst();
+            }
+            // 翻頁期間列表可能變動，同一組內重複的 dataId 保留第一筆。
+            collectItems(context, groupId, url, result, existingInGroup).forEach(saved::putIfAbsent);
             url = next != null ? next.toString() : null;
         }
         // 整組翻頁完成才標記成功，資料統一在執行迴圈外儲存。
         LocalDateTime completedTime = LocalDateTime.now();
-        for (SpiderPaginationDataTO record : saved) {
-
-            var successful = new SpiderPaginationDataTO(record.spiderPaginationId(), record.groupId(), record.dataId(),
-                    record.data(), record.createdTime(), record.updatedTime(), completedTime);
-            var key = List.of(groupId, record.dataId());
-            records.put(key, successful);
-            pending.put(key, successful);
-        }
+        saved.replaceAll((dataId, record) -> new SpiderPaginationDataTO(record.spiderPaginationId(),
+                record.groupId(), dataId, record.data(), record.createdTime(), record.updatedTime(), completedTime));
         completedGroups.add(groupId);
     }
 
@@ -173,28 +173,65 @@ public class SpiderPaginationExecutionService {
         return result;
     }
 
-    /** 只建立頁面資料，不存取資料庫。 */
-    private SpiderPaginationDataTO collectPage(ExecutionContext context,
+    /**
+     * 將一頁的項目陣列逐項轉為資料，不存取資料庫。
+     * 輸出為 null 時該頁沒有資料；非陣列輸出視為一筆；物件項目整個作為 data，單一值項目包成 {ruleKey: 值}。
+     * 回傳依頁面順序、以 dataId 為 key 的資料；同頁重複的 dataId 保留第一筆。
+     */
+    private Map<String, SpiderPaginationDataTO> collectItems(ExecutionContext context,
             String groupId, String url, DocumentContext result,
-            Map<List<String>, SpiderPaginationDataTO> records) {
-        Object dataId = JsonUtils.getValueOrNull(result, context.getConfig().getDataIdKey());
-        if (dataId == null) {
-            throw new LsbException("Missing dataId at " + context.getConfig().getDataIdKey() + " for " + url);
+            Map<String, SpiderPaginationDataTO> existingInGroup) {
+        SpiderPaginationConfig config = context.getConfig();
+        Object output = JsonUtils.getValueOrNull(result, config.getItemRuleKey());
+        List<?> items;
+        if (output == null) {
+            items = List.of();
+        } else if (output instanceof List<?> list) {
+            items = list;
+        } else {
+            items = List.of(output);
         }
-        var dataIdStr = dataId.toString();
-        var existing = records.get(List.of(groupId, dataIdStr));
-        Map<String, Object> data = new LinkedHashMap<>(result.<Map<String, Object>>read("$"));
-        return new SpiderPaginationDataTO(context.getSpiderPaginationId(), groupId,
-                dataIdStr, data,
-                existing == null ? null : existing.createdTime(), null, null);
+        Map<String, SpiderPaginationDataTO> collected = new LinkedHashMap<>();
+        for (Object item : items) {
+            String dataId = readItemId(item, config.getItemIdPath());
+            if (Utils.isBlank(dataId)) {
+                throw new LsbException("Missing dataId at " + config.getItemIdPath() + " in " + config.getItemRuleKey()
+                        + " for " + url);
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            if (item instanceof Map<?, ?> map) {
+                map.forEach((key, value) -> data.put(String.valueOf(key), value));
+            } else {
+                data.put(config.getItemRuleKey(), item);
+            }
+            var existing = existingInGroup.get(dataId);
+            collected.putIfAbsent(dataId, new SpiderPaginationDataTO(context.getSpiderPaginationId(), groupId, dataId,
+                    data, existing == null ? null : existing.createdTime(), null, null));
+        }
+        return collected;
+    }
+
+    /** idPath 空白時項目本身即為 ID；ID 必須是單一值，物件或陣列視為取不到。 */
+    private String readItemId(Object item, String idPath) {
+        Object id = item;
+        if (Utils.isNotBlank(idPath)) {
+            id = item instanceof Map<?, ?> || item instanceof List<?>
+                    ? JsonUtils.getValueOrNull(JsonPath.parse(item), idPath)
+                    : null;
+        }
+        return id == null || id instanceof Map<?, ?> || id instanceof List<?> ? null : id.toString();
     }
 
     /** 開始連線前檢查必要設定。 */
     private void validate(SpiderPaginationConfig config) {
         if (Utils.isNull(config, config.getExtractionRuleMode(), config.getExtractionRuleList())
-                || Utils.isBlank(config.getGroupIdTemplate(), config.getDataIdKey(), config.getStartUrl())) {
+                || Utils.isBlank(config.getGroupIdTemplate(), config.getStartUrl(), config.getItemRuleKey())) {
             throw new LsbException(
-                    "Pagination requires groupIdTemplate, dataIdKey, startUrl, mode and extraction rules");
+                    "Pagination requires groupIdTemplate, startUrl, itemRuleKey, mode and extraction rules");
+        }
+        String ruleKey = config.getItemRuleKey();
+        if (config.getExtractionRuleList().stream().noneMatch(rule -> ruleKey.equals(rule.getKey()))) {
+            throw new LsbException("itemRuleKey not found in extraction rules: " + ruleKey);
         }
     }
 }
