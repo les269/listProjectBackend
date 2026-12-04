@@ -168,7 +168,8 @@ public class DatasetServiceImpl implements DatasetService {
         String response = Global.QuickRefreshType.url.equals(to.quickRefreshType())
                 ? spiderService.executeByUrl(to.spiderId(), to.url())
                 : spiderService.executeByPrimeKeyList(to.spiderId(), to.params());
-        Map<String, Object> responseJson = objectMapper.readValue(response, new TypeReference<Map<String, Object>>() {});
+        Map<String, Object> responseJson = objectMapper.readValue(response, new TypeReference<Map<String, Object>>() {
+        });
         if (responseJson == null) {
             throw new IllegalArgumentException("Spider response must be a JSON object");
         }
@@ -253,10 +254,11 @@ public class DatasetServiceImpl implements DatasetService {
                     .filter(file -> primeKey.equals(Utils.getFileNameWithoutExtension(file)))
                     .reduce((first, second) -> second)
                     .map(file -> Map.of(primeKey, file));
-            case text -> Utils.textToList(datasetConfig.getScrapyText(), ",").stream()
+            case text -> Utils.textToList(datasetConfig.getSpiderText(), ",").stream()
                     .anyMatch(x -> primeKey.equals(x.getFirst())) ? Optional.of(Map.of()) : Optional.empty();
             case pagination -> getPaginationKeyUrlMap(datasetConfig).containsKey(primeKey)
-                    ? Optional.of(Map.of()) : Optional.empty();
+                    ? Optional.of(Map.of())
+                    : Optional.empty();
             case all -> Optional.of(Map.of());
         };
     }
@@ -329,7 +331,7 @@ public class DatasetServiceImpl implements DatasetService {
                     .filter(x -> allFileNameSet.contains(x.getPrimeValue()))
                     .toList());
         } else if (type == Global.DatasetConfigType.text) {
-            List<List<String>> textList = Utils.textToList(datasetConfig.getScrapyText(), ",");
+            List<List<String>> textList = Utils.textToList(datasetConfig.getSpiderText(), ",");
             Set<String> firstTextSet = textList.stream().map(List::getFirst).collect(Collectors.toSet());
 
             targetList = textList.stream()
@@ -356,7 +358,8 @@ public class DatasetServiceImpl implements DatasetService {
         var groupDatasetOptional = groupDatasetRepository.findById(groupName);
         GroupDatasetConfig config = groupDatasetOptional.map(GroupDataset::getConfig).orElse(null);
         GroupDatasetSpider spider = config != null && config.getType() == Global.GroupDatasetConfigType.spider
-                ? getDefaultSpider(config) : null;
+                ? getDefaultSpider(config)
+                : null;
         if (spider != null && !targetList.isEmpty()) {
             GroupDatasetConfig groupDatasetConfig = groupDatasetOptional.get().getConfig();
             List<GroupDatasetData> saveGroupDataset = new ArrayList<>();
@@ -371,7 +374,8 @@ public class DatasetServiceImpl implements DatasetService {
             for (List<String> target : targetList) {
                 log.info("spider key is {}", target.getFirst());
                 Map<String, Object> spiderResult = objectMapper.readValue(spiderResults.get(resultIndex++),
-                        new TypeReference<Map<String, Object>>() {});
+                        new TypeReference<Map<String, Object>>() {
+                        });
 
                 spiderResult.put(groupDatasetConfig.getByKey(), target.getFirst());
                 String itemUrl = paginationUrl(type, target);
@@ -451,7 +455,8 @@ public class DatasetServiceImpl implements DatasetService {
     private List<Map<String, Object>> buildDatasetRows(List<GroupDatasetData> groupRows,
             DatasetConfig datasetConfig, GroupDatasetConfig groupConfig, Map<String, File> fileByName) {
         String byKey = groupConfig != null && Utils.isNotBlank(groupConfig.getByKey())
-                ? groupConfig.getByKey() : null;
+                ? groupConfig.getByKey()
+                : null;
         List<DatasetField> fields = mergeFieldList(groupConfig, datasetConfig);
         List<ExtractionCondition> filters = Optional.ofNullable(datasetConfig.getExtractionConditions())
                 .orElse(List.of()).stream()
@@ -628,6 +633,5 @@ public class DatasetServiceImpl implements DatasetService {
             default -> false;
         };
     }
-
 
 }

@@ -10,7 +10,7 @@ import lombok.Data;
 import java.util.List;
 
 @Data
-@JsonIgnoreProperties({"autoImageDownload", "imageByKey", "scrapyPagination"})
+@JsonIgnoreProperties({ "autoImageDownload", "imageByKey" })
 public class DatasetConfig {
     @Enumerated(EnumType.STRING)
     private Global.DatasetConfigType type;
@@ -21,7 +21,7 @@ public class DatasetConfig {
     private boolean filing;
     private String filingRegular;
     private List<DatasetField> fieldList;
-    private String scrapyText;
+    private String spiderText;
     /** pagination 類型來源：spider_pagination_data 的 spiderPaginationId，dataId 作為主鍵。 */
     private String spiderPaginationId;
     /** pagination 類型：從分頁資料讀取詳細頁 URL 的 key 或 JsonPath；空白時改以主鍵執行 Spider。 */

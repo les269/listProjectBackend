@@ -54,7 +54,7 @@ class GroupDatasetSpiderRefreshTest {
         var datasetConfig = new DatasetConfig();
         datasetConfig.setType(Global.DatasetConfigType.text);
         datasetConfig.setGroupName("group");
-        datasetConfig.setScrapyText("one\ntwo");
+        datasetConfig.setSpiderText("one\ntwo");
         datasetConfig.setFieldList(List.of());
         var dataset = new Dataset();
         dataset.setName("dataset");
@@ -371,7 +371,7 @@ class GroupDatasetSpiderRefreshTest {
     void listRestoresStoredPrimaryKeyEvenWhenJsonOrCustomFieldHasWrongKey(String source) throws Exception {
         var datasetConfig = datasets.findById("dataset").orElseThrow().getConfig();
         datasetConfig.setType(Global.DatasetConfigType.valueOf(source));
-        datasetConfig.setScrapyText("one");
+        datasetConfig.setSpiderText("one");
         datasetConfig.setFilePath(directory.toString());
         datasetConfig.setFolderPath(directory.toString());
         if (source.equals("file")) {
