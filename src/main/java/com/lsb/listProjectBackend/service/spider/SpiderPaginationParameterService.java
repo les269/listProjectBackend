@@ -61,6 +61,9 @@ public class SpiderPaginationParameterService {
     }
 
     private List<String> getValues(ParamSetting setting, LocalDateTime now) {
+        if (setting.getType() == null) {
+            throw new IllegalArgumentException("Parameter " + setting.getParamKey() + " requires type");
+        }
         return switch (setting.getType()) {
             case STATIC_LIST -> staticValues(setting);
             case NUMBER_RANGE -> numberValues(setting);
@@ -77,6 +80,9 @@ public class SpiderPaginationParameterService {
 
     private List<String> numberValues(ParamSetting setting) {
         requirePositive(setting.getNumStep(), "numStep");
+        if (Utils.isBlank(setting.getStartNumStr()) || Utils.isBlank(setting.getEndNumStr())) {
+            throw new IllegalArgumentException("Number parameters require startNumStr and endNumStr");
+        }
         BigInteger start = new BigInteger(setting.getStartNumStr());
         BigInteger end = new BigInteger(setting.getEndNumStr());
         BigInteger step = BigInteger.valueOf(setting.getNumStep());

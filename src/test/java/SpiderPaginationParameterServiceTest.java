@@ -72,6 +72,15 @@ class SpiderPaginationParameterServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.expand(List.of(setting, setting), now));
     }
 
+    @Test
+    void rejectsIncompleteSettings() {
+        ParamSetting noType = new ParamSetting();
+        noType.setParamKey("x");
+        assertThrows(IllegalArgumentException.class, () -> service.expand(List.of(noType), now));
+        ParamSetting noEnd = number("1", null, 1);
+        assertThrows(IllegalArgumentException.class, () -> service.expand(List.of(noEnd), now));
+    }
+
     private ParamSetting number(String start, String end, int step) {
         ParamSetting setting = new ParamSetting();
         setting.setParamKey("number");

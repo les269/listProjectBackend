@@ -16,6 +16,24 @@ POST /api/spider/execute-pagination?spiderPaginationId=anime&force=false
 - `groupIdTemplate`、`startUrl` 使用 `{{$.year}}` 等 JSONPath 範本注入目前參數。
 - 每頁獨立擷取一份物件，再由 `itemRuleKey`、`itemIdPath` 拆成多筆項目，一個項目存一筆；主鍵為 `(spiderPaginationId, groupId, dataId)`。
 
+### 參數組合預覽
+
+```http
+POST /api/spider-pagination/preview-params
+```
+
+Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），只讀取 `paramSettings`、`groupIdTemplate`、`startUrl`，不存取資料庫。
+
+```json
+[
+  { "params": { "year": "2026", "page": "001" }, "groupId": "2026", "startUrl": "https://example.com/2026?page=001" }
+]
+```
+
+- 回傳全部組合，順序與實際執行相同。
+- 時間參數以伺服器當下時間計算終止時間（`CURRENT_DATE`、`RELATIVE_OFFSET` 等）。
+- 參數設定不完整或不合法（缺少 type、步長非正數、paramKey 重複等）時回傳 400 與錯誤訊息。
+
 ### 項目設定
 
 ```json

@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.controller.spider;
 
+import com.lsb.listProjectBackend.domain.spider.SpiderPaginationParamPreviewTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationTO;
 import com.lsb.listProjectBackend.service.spider.SpiderPaginationService;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,11 @@ public class SpiderPaginationController {
     @DeleteMapping("/delete")
     public void delete(@RequestParam("spiderPaginationId") String spiderPaginationId) {
         spiderPaginationService.delete(spiderPaginationId);
+    }
+
+    @PostMapping("/preview-params")
+    public List<SpiderPaginationParamPreviewTO> previewParams(@RequestBody SpiderPaginationTO req) {
+        return spiderPaginationService.previewParams(req);
     }
 
     @GetMapping("/in-use")

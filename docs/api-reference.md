@@ -391,6 +391,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | GET | `/api/spider-pagination` | 查詢資料 (`getById`) | `Query: spiderPaginationId: String` | `SpiderPaginationTO` |
 | POST | `/api/spider-pagination/update` | 儲存或更新 (`update`) | `Body: req: SpiderPaginationTO` | `void` |
 | DELETE | `/api/spider-pagination/delete` | 刪除資料 (`delete`) | `Query: spiderPaginationId: String` | `void` |
+| POST | `/api/spider-pagination/preview-params` | 預覽參數組合 (`previewParams`) | `Body: req: SpiderPaginationTO` | `List<SpiderPaginationParamPreviewTO>` |
 | GET | `/api/spider-pagination/in-use` | 檢查使用狀態 (`inUse`) | `Query: spiderPaginationId: String` | `boolean` |
 
 ### SpiderPaginationDataController
