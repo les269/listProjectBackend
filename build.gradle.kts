@@ -86,6 +86,8 @@ tasks.register<Exec>("stopServiceForDeploy") {
     // 工作原本就沒在執行時不視為失敗
     isIgnoreExitValue = true
     onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
+    // 先複製成區域變數：doLast 直接引用 script 層級的 val 會抓住 script 物件，configuration cache 無法序列化
+    val taskName = deployTaskName
     doLast {
         // schtasks /end 不等程序完全結束，等工作離開 Running 狀態（JAR 解除鎖定）再複製
         val deadline = System.currentTimeMillis() + 15_000
@@ -93,7 +95,7 @@ tasks.register<Exec>("stopServiceForDeploy") {
             // State 是列舉名稱，不受系統語系影響（schtasks /query 的狀態文字會被翻譯）
             val query = ProcessBuilder(
                 "powershell", "-NoProfile", "-Command",
-                "(Get-ScheduledTask -TaskName '$deployTaskName').State"
+                "(Get-ScheduledTask -TaskName '$taskName').State"
             ).redirectErrorStream(true).start()
             val state = query.inputStream.bufferedReader().readText().trim()
             query.waitFor()
