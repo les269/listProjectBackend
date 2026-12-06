@@ -32,6 +32,11 @@ public class SpiderPaginationDataController {
         return spiderPaginationDataService.getBySpiderPaginationId(spiderPaginationId);
     }
 
+    @GetMapping("/group-ids")
+    public List<String> getGroupIds(@RequestParam("spiderPaginationId") String spiderPaginationId) {
+        return spiderPaginationDataService.getGroupIds(spiderPaginationId);
+    }
+
     @GetMapping
     public SpiderPaginationDataTO getById(@RequestParam("spiderPaginationId") String spiderPaginationId,
             @RequestParam("groupId") String groupId,

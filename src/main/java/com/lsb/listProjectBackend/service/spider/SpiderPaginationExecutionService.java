@@ -47,17 +47,40 @@ public class SpiderPaginationExecutionService {
         return execute(spiderPaginationId, false);
     }
 
-    /** 執行入口：準備設定、展開參數，再依序執行各組分頁。 */
     public List<SpiderPaginationDataTO> execute(String spiderPaginationId, boolean force) throws Exception {
+        return execute(spiderPaginationId, force, null);
+    }
+
+    /**
+     * 執行入口：準備設定、展開參數，再依序執行各組分頁。
+     *
+     * @param targetGroupId 空白時執行全部參數組；否則只執行產生此 groupId 的參數組，
+     *                      目前參數組合已產生不出此 groupId（參數設定已變更）時拋出錯誤
+     */
+    public List<SpiderPaginationDataTO> execute(String spiderPaginationId, boolean force, String targetGroupId)
+            throws Exception {
         ExecutionContext context = createExecutionContext(spiderPaginationId, force);
+        List<Map<String, Object>> combinations = parameterService.expand(
+                context.getConfig().getParamSettings(), LocalDateTime.now());
+        List<SpiderPaginationDataTO> records;
+        if (Utils.isBlank(targetGroupId)) {
+            records = dataService.getBySpiderPaginationId(spiderPaginationId);
+        } else {
+            String template = context.getConfig().getGroupIdTemplate();
+            combinations = combinations.stream()
+                    .filter(params -> targetGroupId.equals(JsonUtils.replaceValueByJsonPath(template, params)))
+                    .toList();
+            if (combinations.isEmpty()) {
+                throw new LsbException("Parameter combinations changed, groupId no longer generated: " + targetGroupId);
+            }
+            records = dataService.getBySpiderPaginationIdAndGroupId(spiderPaginationId, targetGroupId);
+        }
         Map<String, Map<String, SpiderPaginationDataTO>> existing = new LinkedHashMap<>();
-        dataService.getBySpiderPaginationId(spiderPaginationId).forEach(record -> existing
+        records.forEach(record -> existing
                 .computeIfAbsent(record.groupId(), groupId -> new LinkedHashMap<>())
                 .put(record.dataId(), record));
         Map<String, Map<String, SpiderPaginationDataTO>> pending = new LinkedHashMap<>();
         Set<String> completedGroups = new HashSet<>();
-        List<Map<String, Object>> combinations = parameterService.expand(
-                context.getConfig().getParamSettings(), LocalDateTime.now());
         try {
             for (Map<String, Object> params : combinations) {
                 executeGroup(context, params, existing, pending, completedGroups);

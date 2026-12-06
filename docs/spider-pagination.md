@@ -7,6 +7,17 @@ POST /api/spider/execute-pagination?spiderPaginationId=anime&force=false
 ```
 
 回傳本次成功寫入的 `SpiderPaginationDataTO` 列表；跳過更新的資料不包含在回傳值。
+
+### 刷新單一群組
+
+```http
+POST /api/spider/execute-pagination?spiderPaginationId=anime&groupId=anime-2026&force=true
+```
+
+- `groupId` 省略或空白時執行全部參數組；指定時只執行 `groupIdTemplate` 產生該 groupId 的參數組，只讀取、清理該組的既有資料。
+- `force` 照傳入值套用更新控制。
+- 資料表不保存參數值，groupId 只能由目前的參數組合反推；參數設定變更後已產生不出該 groupId 時回傳 400，不發出任何請求。
+- 多個參數組產生同一個 groupId 時全部執行，與全量執行相同。
 抓取期間不寫入資料庫，所有參數組執行完後才一次批次儲存。
 中途失敗時，會先儲存已抓到的資料再拋出錯誤；失敗那一組已抓到的部分不會寫入 `lastSuccessTime`，下次執行會重抓，該組的舊資料也不會被刪除。
 

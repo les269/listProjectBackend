@@ -1,4 +1,5 @@
 import com.jayway.jsonpath.DocumentContext;
+import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationTO;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionRule;
@@ -387,6 +388,46 @@ class SpiderPaginationExecutionServiceTest {
         assertEquals(List.of("anime-2025", "anime-2026"), service.execute("test", true).stream()
                 .map(SpiderPaginationDataTO::groupId).toList());
         verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+    }
+
+    @Test
+    void targetGroupOnlyRefreshesThatGroup() throws Exception {
+        var config = configure();
+        config.setGroupIdTemplate("anime-{{$.year}}");
+        config.setStartUrl("https://example.test/{{$.year}}");
+        config.setRetainHistory(false);
+        config.getParamSettings().getFirst().setStaticList(List.of("2025", "2026"));
+        addOldRecord("test", "anime-2025");
+        addOldRecord("test", "anime-2026");
+        when(data.getBySpiderPaginationIdAndGroupId(anyString(), anyString())).thenAnswer(call -> stored.values()
+                .stream().filter(record -> record.spiderPaginationId().equals(call.getArgument(0))
+                        && record.groupId().equals(call.getArgument(1)))
+                .toList());
+        doAnswer(call -> {
+            call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "new")));
+            return null;
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+
+        var result = service.execute("test", false, "anime-2026");
+
+        assertEquals(List.of("anime-2026"), result.stream().map(SpiderPaginationDataTO::groupId).toList());
+        verify(requests).executeRequest(eq("https://example.test/2026"), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        verify(requests, times(1)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        verify(data, never()).getBySpiderPaginationId(anyString());
+        // 只清理指定組的舊資料，其他組保留
+        assertFalse(stored.containsKey(List.of("test", "anime-2026", "old")));
+        assertTrue(stored.containsKey(List.of("test", "anime-2025", "old")));
+    }
+
+    @Test
+    void targetGroupNoLongerGeneratedFailsWithoutRequests() throws Exception {
+        var config = configure();
+        config.setGroupIdTemplate("anime-{{$.year}}");
+
+        assertThrows(LsbException.class, () -> service.execute("test", true, "anime-2020"));
+        verify(requests, never()).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        verify(data, never()).updateAll(anyList());
+        verify(data, never()).synchronize(anyList(), anyList());
     }
 
     @Test

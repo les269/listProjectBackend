@@ -26,8 +26,9 @@ public class SpiderController {
     @PostMapping("/execute-pagination")
     public List<SpiderPaginationDataTO> executePagination(
             @RequestParam("spiderPaginationId") String spiderPaginationId,
-            @RequestParam(value = "force", defaultValue = "false") boolean force) throws Exception {
-        return spiderService.executePagination(spiderPaginationId, force);
+            @RequestParam(value = "force", defaultValue = "false") boolean force,
+            @RequestParam(value = "groupId", required = false) String groupId) throws Exception {
+        return spiderService.executePagination(spiderPaginationId, force, groupId);
     }
 
     @PostMapping("/use-url")

@@ -11,4 +11,11 @@ import java.util.List;
 public interface SpiderPaginationDataRepository extends JpaRepository<SpiderPaginationData, SpiderPaginationDataPK> {
     @Query(value = "SELECT * FROM spider_pagination_data WHERE spider_pagination_id = :spiderPaginationId", nativeQuery = true)
     List<SpiderPaginationData> findAllBySpiderPaginationId(@Param("spiderPaginationId") String spiderPaginationId);
+
+    @Query(value = "SELECT * FROM spider_pagination_data WHERE spider_pagination_id = :spiderPaginationId AND group_id = :groupId", nativeQuery = true)
+    List<SpiderPaginationData> findAllBySpiderPaginationIdAndGroupId(@Param("spiderPaginationId") String spiderPaginationId,
+            @Param("groupId") String groupId);
+
+    @Query(value = "SELECT DISTINCT group_id FROM spider_pagination_data WHERE spider_pagination_id = :spiderPaginationId ORDER BY group_id", nativeQuery = true)
+    List<String> findGroupIdsBySpiderPaginationId(@Param("spiderPaginationId") String spiderPaginationId);
 }

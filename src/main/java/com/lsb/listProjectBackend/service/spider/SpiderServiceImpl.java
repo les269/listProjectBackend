@@ -102,6 +102,12 @@ public class SpiderServiceImpl implements SpiderService {
     }
 
     @Override
+    public List<SpiderPaginationDataTO> executePagination(String spiderPaginationId, boolean force, String groupId)
+            throws Exception {
+        return paginationExecutionService.execute(spiderPaginationId, force, groupId);
+    }
+
+    @Override
     public String executeByUrl(String spiderId, String url) throws Exception {
         SpiderConfigTO config = spiderConfigService.getById(spiderId);
         if (config == null) {

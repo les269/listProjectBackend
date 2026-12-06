@@ -344,7 +344,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 
 | 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
 | --- | --- | --- | --- | --- |
-| POST | `/api/spider/execute-pagination` | 執行爬取 (`executePagination`) | `Query: spiderPaginationId: String`<br>`Query: force: boolean，預設 false` | `List<SpiderPaginationDataTO>` |
+| POST | `/api/spider/execute-pagination` | 執行爬取 (`executePagination`) | `Query: spiderPaginationId: String`<br>`Query: force: boolean，預設 false`<br>`Query: groupId: String，可省略` | `List<SpiderPaginationDataTO>` |
 | POST | `/api/spider/use-url` | 執行爬取 (`executeByUrl`) | `Body: req: SpiderReqTO` | `String` |
 | POST | `/api/spider/use-prime-key` | 執行爬取 (`executeByPrimeKeyList`) | `Body: req: SpiderReqTO` | `String` |
 | POST | `/api/spider/preview-extraction` | 預覽擷取結果 (`previewExtraction`) | `Body: req: SpiderItemTO` | `String` |
@@ -402,6 +402,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | --- | --- | --- | --- | --- |
 | GET | `/api/spider-pagination-data/all` | 查詢清單 (`getAll`) | 無 | `List<SpiderPaginationDataTO>` |
 | GET | `/api/spider-pagination-data/by-spider-pagination-id` | 查詢資料 (`getBySpiderPaginationId`) | `Query: spiderPaginationId: String` | `List<SpiderPaginationDataTO>` |
+| GET | `/api/spider-pagination-data/group-ids` | 查詢既有資料的所有 groupId，不重複且依字串排序 (`getGroupIds`) | `Query: spiderPaginationId: String` | `List<String>` |
 | GET | `/api/spider-pagination-data` | 查詢資料 (`getById`) | `Query: spiderPaginationId: String`<br>`Query: groupId: String`<br>`Query: dataId: String` | `SpiderPaginationDataTO` |
 | POST | `/api/spider-pagination-data/update` | 儲存或更新 (`update`) | `Body: req: SpiderPaginationDataTO` | `void` |
 | DELETE | `/api/spider-pagination-data/delete` | 刪除資料 (`delete`) | `Query: spiderPaginationId: String`<br>`Query: groupId: String`<br>`Query: dataId: String` | `void` |
@@ -470,7 +471,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 
 ## 特殊端點與回應注意事項
 
-- `POST /api/spider/execute-pagination` 的 `spiderPaginationId` 與 `force` 均放在 Query，`force` 預設為 `false`。
+- `POST /api/spider/execute-pagination` 的 `spiderPaginationId`、`force`、`groupId` 均放在 Query，`force` 預設為 `false`；`groupId` 省略時執行全部參數組。
 - `POST /api/spider/preview-extraction-with-file` 使用 `multipart/form-data`，包含二進位 `file` 與 JSON `setting`（`SpiderItemTO`，此 part 使用 `application/json`）。
 - `POST /api/api-config/singalCallApi` 保留現有拼字；本文為 `{"apiId":"example","json":{"id":"123"}}`。`json` 提供儲存設定的模板代入資料；詳見 [API request 設定](api-request-config.md)。
 - `POST /api/api-config/delete` 仍以 JSON Body 傳入設定物件；並非 DELETE 或 Query 參數。

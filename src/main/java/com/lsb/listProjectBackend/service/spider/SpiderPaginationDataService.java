@@ -10,6 +10,11 @@ public interface SpiderPaginationDataService {
 
     List<SpiderPaginationDataTO> getBySpiderPaginationId(String spiderPaginationId);
 
+    List<SpiderPaginationDataTO> getBySpiderPaginationIdAndGroupId(String spiderPaginationId, String groupId);
+
+    /** 取得該 pagination 既有資料的所有 groupId（不重複，依字串排序）。 */
+    List<String> getGroupIds(String spiderPaginationId);
+
     SpiderPaginationDataTO getById(String spiderPaginationId, String groupId, String dataId);
 
     void update(SpiderPaginationDataTO req);

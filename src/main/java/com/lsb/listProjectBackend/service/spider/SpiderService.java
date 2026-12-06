@@ -20,6 +20,10 @@ public interface SpiderService {
 
     List<SpiderPaginationDataTO> executePagination(String spiderPaginationId, boolean force) throws Exception;
 
+    /** groupId 空白時執行全部參數組，否則只執行產生該 groupId 的參數組。 */
+    List<SpiderPaginationDataTO> executePagination(String spiderPaginationId, boolean force, String groupId)
+            throws Exception;
+
     /**
      * 執行爬蟲流程 - 基於 URL
      *

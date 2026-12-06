@@ -35,6 +35,17 @@ public class SpiderPaginationDataServiceImpl implements SpiderPaginationDataServ
     }
 
     @Override
+    public List<SpiderPaginationDataTO> getBySpiderPaginationIdAndGroupId(String spiderPaginationId, String groupId) {
+        return spiderPaginationDataMapper.toDomainList(
+                spiderPaginationDataRepository.findAllBySpiderPaginationIdAndGroupId(spiderPaginationId, groupId));
+    }
+
+    @Override
+    public List<String> getGroupIds(String spiderPaginationId) {
+        return spiderPaginationDataRepository.findGroupIdsBySpiderPaginationId(spiderPaginationId);
+    }
+
+    @Override
     public SpiderPaginationDataTO getById(String spiderPaginationId, String groupId, String dataId) {
         SpiderPaginationDataPK pk = new SpiderPaginationDataPK(spiderPaginationId, groupId, dataId);
         return spiderPaginationDataMapper.toDomain(spiderPaginationDataRepository.findById(pk).orElse(null));
