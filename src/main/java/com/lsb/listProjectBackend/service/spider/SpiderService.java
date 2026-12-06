@@ -10,7 +10,10 @@ import com.lsb.listProjectBackend.domain.spider.SpiderReqTO;
 
 public interface SpiderService {
 
-    /** Loads configuration once before executing requests in order without database access in the loop. */
+    /**
+     * Loads configuration once before executing requests in order without database access in the loop.
+     * 遇到驗證頁時寫入通知並停止，回傳已完成的結果，筆數會少於 requests。
+     */
     List<String> executeBatch(String spiderId, List<SpiderReqTO> requests) throws Exception;
 
     List<SpiderPaginationDataTO> executePagination(String spiderPaginationId) throws Exception;

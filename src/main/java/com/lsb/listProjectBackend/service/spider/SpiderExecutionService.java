@@ -4,9 +4,13 @@ import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.lsb.listProjectBackend.domain.common.CookieListTO;
 import com.lsb.listProjectBackend.domain.common.HeadersTO;
+import com.lsb.listProjectBackend.domain.common.HostCredentialTO;
+import com.lsb.listProjectBackend.domain.common.HostCredentialTestResultTO;
 import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.domain.spider.ChallengeRequiredException;
 import com.lsb.listProjectBackend.entity.dynamic.common.Cookie;
 import com.lsb.listProjectBackend.entity.dynamic.common.Header;
+import com.lsb.listProjectBackend.entity.dynamic.common.KeyValue;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionRule;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ValuePipeline;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ValuePipelineContext;
@@ -22,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.jsoup.Connection;
 import org.jsoup.Connection.Request;
+import org.jsoup.HttpStatusException;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -30,8 +35,10 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Shared request and extraction operations for item and pagination spiders. */
@@ -86,6 +93,17 @@ public class SpiderExecutionService {
             HeadersTO headers, CookieListTO cookies, DocumentContext result, Long requestIntervalMs,
             List<String> initialKeys,
             Map<String, Map<String, Object>> replaceValueMaps) throws IOException, InterruptedException {
+        executeRequest(url, mode, extractionRules, headers, cookies, result, requestIntervalMs, initialKeys,
+                replaceValueMaps, Map.of());
+    }
+
+    /**
+     * @param hostCredentials host → 憑證，需在迴圈外一次讀出；同名的 header 與 cookie 會覆蓋爬蟲自己的設定
+     */
+    public void executeRequest(String url, Global.ExtractionRuleMode mode, List<ExtractionRule> extractionRules,
+            HeadersTO headers, CookieListTO cookies, DocumentContext result, Long requestIntervalMs,
+            List<String> initialKeys, Map<String, Map<String, Object>> replaceValueMaps,
+            Map<String, HostCredentialTO> hostCredentials) throws IOException, InterruptedException {
         if (Utils.isBlank(url)) {
             Map<String, String> headerMap = headers == null ? Map.of() : getHeadersMap(headers.list(), result, replaceValueMaps);
             Map<String, String> cookieMap = cookies == null ? Map.of() : getCookieMap(cookies.list(), result, replaceValueMaps);
@@ -99,6 +117,12 @@ public class SpiderExecutionService {
         Connection connection = getConnection(url);
         setupHeaders(connection, headers, result, replaceValueMaps);
         setupCookies(connection, cookies, result, replaceValueMaps);
+        String host = Utils.getHost(url);
+        HostCredentialTO credential = host == null ? null : hostCredentials.get(host);
+        if (credential != null) {
+            connection.headers(toMap(credential.headers()));
+            connection.cookies(toMap(credential.cookies()));
+        }
         waitForRequestInterval(requestIntervalMs);
         useExtraction(connection, mode, extractionRules, result, initialKeys, replaceValueMaps);
     }
@@ -128,20 +152,81 @@ public class SpiderExecutionService {
     public void useExtraction(Connection connection, Global.ExtractionRuleMode mode,
             List<ExtractionRule> extractionRules, DocumentContext result, List<String> initialKeys,
             Map<String, Map<String, Object>> replaceValueMaps) throws IOException {
-        Document doc;
-        Request req;
+        if (mode == Global.ExtractionRuleMode.JSON_PATH) {
+            connection.ignoreContentType(true);
+        }
+        // 自行檢查狀態碼，才能在拋錯前讀取 header 與內容判斷是否為驗證頁
+        connection.ignoreHttpErrors(true);
+        Connection.Response response = connection.execute();
+        if (isChallengePage(response)) {
+            String url = response.url().toExternalForm();
+            String host = Utils.getHost(url);
+            throw new ChallengeRequiredException(host == null ? url : host, url);
+        }
+        if (response.statusCode() >= 400) {
+            throw new HttpStatusException("HTTP error fetching URL", response.statusCode(),
+                    response.url().toExternalForm());
+        }
+        Document doc = response.parse();
+        Request req = connection.request();
         switch (mode) {
             case Global.ExtractionRuleMode.SELECT:
-                doc = connection.get();
-                req = connection.request();
                 useCssSelect(doc.html(), req.cookies(), req.headers(), extractionRules, result, initialKeys, replaceValueMaps);
                 break;
             case Global.ExtractionRuleMode.JSON_PATH:
-                doc = connection.ignoreContentType(true).get();
-                req = connection.request();
                 useJsonPath(doc.text(), req.cookies(), req.headers(), extractionRules, result, initialKeys, replaceValueMaps);
                 break;
         }
+    }
+
+    /**
+     * 判斷回應是否為驗證頁：優先看 cf-mitigated header，
+     * 沒有時再以 Server header 加上驗證頁特徵字串判斷。這些特徵來自 Cloudflare 的回應格式。
+     */
+    public boolean isChallengePage(Connection.Response response) {
+        int status = response.statusCode();
+        if (status != 403 && status != 429 && status != 503) {
+            return false;
+        }
+        if ("challenge".equalsIgnoreCase(response.header("cf-mitigated"))) {
+            return true;
+        }
+        String server = response.header("Server");
+        if (server == null || !server.toLowerCase(Locale.ROOT).contains("cloudflare")) {
+            return false;
+        }
+        String body = response.body();
+        return body.contains("challenge-platform") || body.contains("cf-chl") || body.contains("Just a moment");
+    }
+
+    /** 用指定的 headers 與 cookies 試打網址，不做擷取也不寫入資料庫。 */
+    public HostCredentialTestResultTO testRequest(String url, List<KeyValue> headers, List<KeyValue> cookies) {
+        try {
+            Connection connection = getConnection(url).ignoreContentType(true).ignoreHttpErrors(true);
+            connection.headers(toMap(headers));
+            connection.cookies(toMap(cookies));
+            Connection.Response response = connection.execute();
+            boolean challenged = isChallengePage(response);
+            int status = response.statusCode();
+            return new HostCredentialTestResultTO(!challenged && status < 400, challenged, status,
+                    response.parse().title(), null);
+        } catch (IOException | IllegalArgumentException e) {
+            return new HostCredentialTestResultTO(false, false, null, null, e.getMessage());
+        }
+    }
+
+    /** 略過空白名稱；名稱重複時以後面的值為準。 */
+    private Map<String, String> toMap(List<KeyValue> list) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (list == null) {
+            return map;
+        }
+        for (KeyValue item : list) {
+            if (item != null && Utils.isNotBlank(item.key())) {
+                map.put(item.key().trim(), item.value() == null ? "" : item.value());
+            }
+        }
+        return map;
     }
 
     public void useCssSelect(String html, Map<String, String> cookies, Map<String, String> headers,

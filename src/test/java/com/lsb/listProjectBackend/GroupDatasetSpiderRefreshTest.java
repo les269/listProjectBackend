@@ -147,6 +147,22 @@ class GroupDatasetSpiderRefreshTest {
     }
 
     @Test
+    void stoppedBatchSavesCompletedRowsButKeepsDatasetData() throws Exception {
+        var requests = List.of(new SpiderReqTO("detail", null, List.of("one")),
+                new SpiderReqTO("detail", null, List.of("two")));
+        when(spiders.executeBatch("detail", requests)).thenReturn(List.of("{\"title\":\"First\"}"));
+
+        service.refreshData("dataset");
+
+        var saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(rows).saveAll(saved.capture());
+        var values = new ArrayList<GroupDatasetData>();
+        saved.getValue().forEach(value -> values.add((GroupDatasetData) value));
+        assertEquals(List.of("one"), values.stream().map(GroupDatasetData::getPrimeValue).toList());
+        verify(datasetRows, never()).save(any());
+    }
+
+    @Test
     void emptySpiderResultStillSavesPrimaryKeyAndOtherRows() throws Exception {
         var requests = List.of(new SpiderReqTO("detail", null, List.of("one")),
                 new SpiderReqTO("detail", null, List.of("two")));

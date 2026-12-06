@@ -4,6 +4,7 @@ import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.lsb.listProjectBackend.aop.UseDynamic;
 import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.domain.spider.ChallengeRequiredException;
 import com.lsb.listProjectBackend.domain.spider.ExecutionContext;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationTO;
@@ -11,6 +12,8 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationConfig;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationDataPK;
 import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
+import com.lsb.listProjectBackend.service.common.HostCredentialService;
+import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.utils.Global;
 import com.lsb.listProjectBackend.utils.JsonUtils;
 import com.lsb.listProjectBackend.utils.Utils;
@@ -37,6 +40,8 @@ public class SpiderPaginationExecutionService {
     private final HeadersService headersService;
     private final CookieListService cookieListService;
     private final SpiderPaginationUpdatePolicy updatePolicy;
+    private final HostCredentialService hostCredentialService;
+    private final NotificationService notificationService;
 
     public List<SpiderPaginationDataTO> execute(String spiderPaginationId) throws Exception {
         return execute(spiderPaginationId, false);
@@ -62,6 +67,13 @@ public class SpiderPaginationExecutionService {
                 persistPages(context, existing, pending, completedGroups);
             } catch (Exception saveFailure) {
                 failure.addSuppressed(saveFailure);
+            }
+            if (failure instanceof ChallengeRequiredException challenge) {
+                try {
+                    notificationService.notify(challenge.toNotification());
+                } catch (Exception notifyFailure) {
+                    failure.addSuppressed(notifyFailure);
+                }
             }
             throw failure;
         }
@@ -109,6 +121,7 @@ public class SpiderPaginationExecutionService {
         var context = new ExecutionContext(spiderPaginationId, config, headers, cookies, force);
         context.setReplaceValueMaps(executionService.loadReplaceValueMaps(config.getExtractionRuleList(),
                 headers == null ? List.of() : List.of(headers), cookies == null ? List.of() : List.of(cookies)));
+        context.setHostCredentials(hostCredentialService.getAllMap());
         return context;
     }
 
@@ -168,7 +181,8 @@ public class SpiderPaginationExecutionService {
         // 第一筆不等待；後續請求跨參數組也沿用同一個間隔狀態。
         Long interval = context.isHasRequested() ? config.getRequestIntervalMs() : null;
         executionService.executeRequest(url, config.getExtractionRuleMode(), config.getExtractionRuleList(),
-                context.getHeaders(), context.getCookies(), result, interval, List.of(), context.getReplaceValueMaps());
+                context.getHeaders(), context.getCookies(), result, interval, List.of(), context.getReplaceValueMaps(),
+                context.getHostCredentials());
         context.setHasRequested(true);
         return result;
     }

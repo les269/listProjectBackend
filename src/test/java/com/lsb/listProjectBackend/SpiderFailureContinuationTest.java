@@ -9,6 +9,8 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderItemSetting;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ValuePipeline;
 import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
+import com.lsb.listProjectBackend.service.common.HostCredentialService;
+import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.spider.*;
 import com.lsb.listProjectBackend.utils.Global;
 import org.jsoup.Connection;
@@ -31,7 +33,8 @@ class SpiderFailureContinuationTest {
     private final SpiderExecutionService execution = spy(new SpiderExecutionService(
             cookies, new ExtractionRuleServiceImpl(), headers,
                     new ReplaceValueMapLoader(mock(com.lsb.listProjectBackend.repository.dynamic.common.ReplaceValueMapRepository.class))));
-    private final SpiderServiceImpl service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null);
+    private final SpiderServiceImpl service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null,
+            mock(HostCredentialService.class), mock(NotificationService.class));
 
     @ParameterizedTest
     @EnumSource(Global.ExtractionRuleMode.class)
@@ -58,7 +61,7 @@ class SpiderFailureContinuationTest {
         var connection = mock(Connection.class);
         doReturn(connection).when(execution).getConnection("https://example.test/timeout");
         when(connection.ignoreContentType(true)).thenReturn(connection);
-        when(connection.get()).thenThrow(new SocketTimeoutException("test timeout"));
+        when(connection.execute()).thenThrow(new SocketTimeoutException("test timeout"));
 
         var results = service.executeBatch("detail", List.of(
                 new SpiderReqTO("detail", null, List.of("one")),
@@ -68,7 +71,7 @@ class SpiderFailureContinuationTest {
         assertEquals("one", JsonPath.read(results.getFirst(), "$.id"));
         assertEquals("two", JsonPath.read(results.getLast(), "$.id"));
         assertEquals("done", JsonPath.read(results.getLast(), "$.after"));
-        verify(connection, times(2)).get();
+        verify(connection, times(2)).execute();
     }
 
     @ParameterizedTest

@@ -25,6 +25,11 @@ server:
     context-path: /list-project-backend
   port: 8081
 
+springdoc:
+  swagger-ui:
+    # 頁面上方顯示篩選框，可依分組名稱（如 notification）即時篩選
+    filter: true
+
 app:
   local-schedule:
     # 正式區與測試區在同一台電腦共用 local DB，只讓正式區（prod profile）執行排程

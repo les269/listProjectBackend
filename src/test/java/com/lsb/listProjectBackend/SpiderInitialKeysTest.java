@@ -8,6 +8,8 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderItemSetting;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ValuePipeline;
 import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
+import com.lsb.listProjectBackend.service.common.HostCredentialService;
+import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.spider.*;
 import com.lsb.listProjectBackend.utils.Global;
 import org.jsoup.Connection;
@@ -33,7 +35,8 @@ class SpiderInitialKeysTest {
         var headers = mock(HeadersService.class);
         var execution = spy(new SpiderExecutionService(cookies, new ExtractionRuleServiceImpl(), headers,
                     new ReplaceValueMapLoader(mock(com.lsb.listProjectBackend.repository.dynamic.common.ReplaceValueMapRepository.class))));
-        var service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null);
+        var service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null,
+            mock(HostCredentialService.class), mock(NotificationService.class));
         when(configs.getById("spider"))
                 .thenReturn(new SpiderConfigTO("spider", "", 1, null, false, null, 15L));
         when(cookies.getMapByRefIdsAndType(anyList(), any())).thenReturn(Map.of());
@@ -48,8 +51,11 @@ class SpiderInitialKeysTest {
         when(request.cookies()).thenReturn(Map.of());
         when(request.headers()).thenReturn(Map.of());
         when(connection.ignoreContentType(true)).thenReturn(connection);
-        when(connection.get()).thenReturn(mode == Global.ExtractionRuleMode.SELECT
+        var response = mock(Connection.Response.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.parse()).thenReturn(mode == Global.ExtractionRuleMode.SELECT
                 ? Jsoup.parse("<p>remote</p>") : Jsoup.parse("{}"));
+        when(connection.execute()).thenReturn(response);
 
         String result = service.executeByPrimeKeyList("spider", List.of("123", "news"));
 

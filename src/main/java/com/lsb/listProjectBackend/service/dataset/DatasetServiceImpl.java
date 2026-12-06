@@ -370,10 +370,11 @@ public class DatasetServiceImpl implements DatasetService {
                     .toList();
             List<String> spiderResults = spiderService.executeBatch(spiderId, requests);
 
-            int resultIndex = 0;
-            for (List<String> target : targetList) {
+            // 被驗證頁中斷時結果筆數較少，只保存已完成的部分
+            for (int resultIndex = 0; resultIndex < spiderResults.size(); resultIndex++) {
+                List<String> target = targetList.get(resultIndex);
                 log.info("spider key is {}", target.getFirst());
-                Map<String, Object> spiderResult = objectMapper.readValue(spiderResults.get(resultIndex++),
+                Map<String, Object> spiderResult = objectMapper.readValue(spiderResults.get(resultIndex),
                         new TypeReference<Map<String, Object>>() {
                         });
 
@@ -390,6 +391,12 @@ public class DatasetServiceImpl implements DatasetService {
             }
             groupDatasetDataRepository.saveAll(saveGroupDataset);
             groupDatasetDataList.addAll(groupDatasetDataMapper.toCopyEntityList(saveGroupDataset));
+            if (spiderResults.size() < targetList.size()) {
+                // 未全部完成時不重建 dataset_data，下次刷新只會爬尚未取得的目標
+                log.warn("Spider stopped early for dataset {}: {} of {} targets saved", datasetName,
+                        spiderResults.size(), targetList.size());
+                return;
+            }
         }
 
         // 過濾並套用自訂欄位後保存至 DatasetData

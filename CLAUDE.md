@@ -53,7 +53,7 @@ Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spi
 - `ExtractionRuleService` and `utils/ValuePipelineUtils` extract values with CSS selectors or JsonPath, then pass them through transform pipelines (replace-value maps, OpenCC Chinese conversion).
 - The pagination services (`SpiderPagination*`) handle multi-page flows.
 - Group datasets (`service/dataset`) feed spider results into datasets.
-- See `docs/` for behavior contracts: `group-dataset-spider.md`, `spider-pagination.md`, `replace-value-map-pipeline.md`, `extract-objects.md`, `api-request-config.md`.
+- See `docs/` for behavior contracts: `group-dataset-spider.md`, `spider-pagination.md`, `replace-value-map-pipeline.md`, `extract-objects.md`, `api-request-config.md`, `host-credential.md`.
 
 ## Mandatory rule: no DB access inside loops
 

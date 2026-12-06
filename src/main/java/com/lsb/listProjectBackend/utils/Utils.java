@@ -73,6 +73,21 @@ public class Utils {
     }
 
     /**
+     * 取得網址的 host（小寫）；網址空白或格式錯誤時回傳 null。
+     */
+    public static String getHost(String url) {
+        if (isBlank(url)) {
+            return null;
+        }
+        try {
+            String host = java.net.URI.create(url.trim()).getHost();
+            return host == null ? null : host.toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /**
      * 將字串中的 {@code ${0}}、{@code ${1}} 等索引佔位符替換為 List 對應位置的值。
      * <p>
      * 若索引不存在則保留原始佔位符。

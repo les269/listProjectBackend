@@ -1,6 +1,6 @@
 # API 參考文件
 
-本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **163 個 API、27 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
+本文件依目前工作目錄的 Controller 原始碼整理，包含尚未提交的變更。共 **173 個 API、29 個 Controller**；不包含已移除的舊路由。此為靜態盤點，未啟動服務驗證執行結果。
 
 ## 基本資訊
 
@@ -15,7 +15,7 @@
 
 ## 模組索引
 
-- [共用設定與系統](#common)：36 個 API
+- [共用設定與系統](#common)：46 個 API
 - [連線設定](#connection)：12 個 API
 - [資料集](#dataset)：26 個 API
 - [檔案與磁碟](#file)：9 個 API
@@ -79,6 +79,30 @@
 | DELETE | `/api/headers/map/delete` | 刪除資料 (`deleteMap`) | `Query: refId: String`<br>`Query: type: Global.HeadersMapType` | `void` |
 | GET | `/api/headers/map/in-use` | 檢查使用狀態 (`isInUseMap`) | `Query: headersId: String`<br>`Query: type: Global.HeadersMapType` | `boolean` |
 | GET | `/api/headers/map/headers-in-use` | 檢查使用狀態 (`headersIsInUse`) | `Query: headersId: String` | `boolean` |
+
+### HostCredentialController
+
+[Controller 原始碼](../src/main/java/com/lsb/listProjectBackend/controller/common/HostCredentialController.java)
+
+| 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/host-credential/all` | 查詢清單 (`getAll`) | 無 | `List<HostCredentialTO>` |
+| GET | `/api/host-credential` | 查詢資料 (`getByHost`) | `Query: host: String` | `HostCredentialTO` |
+| POST | `/api/host-credential/update` | 儲存或更新 (`update`) | `Body: req: HostCredentialTO` | `void` |
+| DELETE | `/api/host-credential/delete` | 刪除資料 (`delete`) | `Query: host: String` | `void` |
+| POST | `/api/host-credential/test` | 試打網址，不儲存 (`test`) | `Body: req: HostCredentialTestReqTO` | `HostCredentialTestResultTO` |
+
+### NotificationController
+
+[Controller 原始碼](../src/main/java/com/lsb/listProjectBackend/controller/common/NotificationController.java)
+
+| 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/notification/all` | 查詢清單 (`getAll`) | 無 | `List<NotificationTO>` |
+| GET | `/api/notification/unread-count` | 未讀數 (`getUnreadCount`) | 無 | `long` |
+| POST | `/api/notification/read` | 指定通知標為已讀 (`read`) | `Body: notificationIds: List<String>` | `void` |
+| POST | `/api/notification/read-all` | 全部已讀 (`readAll`) | `Query: before: LocalDateTime`（選填） | `void` |
+| GET | `/api/notification/stream` | SSE 推播 (`stream`) | 無 | `SseEmitter` |
 
 ### ReplaceValueMapController
 
@@ -455,6 +479,8 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `GET /api/proxy-image` 成功回傳圖片位元組，Content-Type 為 `image/jpeg`，快取一天；失敗回傳 HTTP 400。
 - `GET /api/sys/is-alive` 成功為 HTTP 200；資料庫不可用為 503。`POST /api/sys/refresh-dynamic-datasource` 失敗為 500。
 - `LsbException` 由全域處理器依例外中的狀態碼回傳文字訊息；其他錯誤未在此宣告為固定格式。
+- 請求被網站的驗證頁擋下時回傳 HTTP 428 與 JSON `{type, host, url, message}`，`type` 為 `CHALLENGE_REQUIRED`。所有爬蟲遇到時都立即停止並寫入通知；Dataset 刷新的多筆爬蟲不回傳 428，而是保存已完成的部分；詳見 [Host 憑證與驗證通知](host-credential.md)。
+- `GET /api/notification/stream` 為 `text/event-stream`，新增或更新通知時送出名稱為 `notification` 的事件。
 
 ## 呼叫範例
 
@@ -491,10 +517,14 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/list-project-backend/
 - [GroupDatasetTO](../src/main/java/com/lsb/listProjectBackend/domain/dataset/GroupDatasetTO.java)
 - [HeadersMapTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HeadersMapTO.java)
 - [HeadersTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HeadersTO.java)
+- [HostCredentialTestReqTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HostCredentialTestReqTO.java)
+- [HostCredentialTestResultTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HostCredentialTestResultTO.java)
+- [HostCredentialTO](../src/main/java/com/lsb/listProjectBackend/domain/common/HostCredentialTO.java)
 - [LocalScheduledTaskLogTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalScheduledTaskLogTO.java)
 - [LocalScheduledTaskTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalScheduledTaskTO.java)
 - [LocalSchedulePreviewReqTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalSchedulePreviewReqTO.java)
 - [LocalSchedulePreviewTO](../src/main/java/com/lsb/listProjectBackend/domain/schedule/LocalSchedulePreviewTO.java)
+- [NotificationTO](../src/main/java/com/lsb/listProjectBackend/domain/common/NotificationTO.java)
 - [ReplaceValueMapTO](../src/main/java/com/lsb/listProjectBackend/domain/common/ReplaceValueMapTO.java)
 - [SettingTO](../src/main/java/com/lsb/listProjectBackend/domain/common/SettingTO.java)
 - [ShareTagTO](../src/main/java/com/lsb/listProjectBackend/domain/share/ShareTagTO.java)

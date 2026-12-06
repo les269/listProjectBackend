@@ -1,9 +1,12 @@
 package com.lsb.listProjectBackend;
 
+import com.lsb.listProjectBackend.domain.common.NotificationCreateTO;
 import com.lsb.listProjectBackend.domain.spider.*;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderItemSetting;
 import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
+import com.lsb.listProjectBackend.service.common.HostCredentialService;
+import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.spider.*;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +25,9 @@ class SpiderBatchExecutionTest {
     private final CookieListService cookies = mock(CookieListService.class);
     private final HeadersService headers = mock(HeadersService.class);
     private final SpiderExecutionService execution = mock(SpiderExecutionService.class);
-    private final SpiderServiceImpl service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null);
+    private final NotificationService notifications = mock(NotificationService.class);
+    private final SpiderServiceImpl service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null,
+            mock(HostCredentialService.class), notifications);
 
     @BeforeEach
     void setup() {
@@ -51,10 +56,10 @@ class SpiderBatchExecutionTest {
         order.verify(headers).getMapByRefIdsAndType(List.of("item"), Global.HeadersMapType.SPIDER);
         order.verify(execution).loadReplaceValueMaps(anyList(), anyList(), anyList());
         order.verify(execution).executeRequest(eq("https://example.test/one"), any(), anyList(), isNull(),
-                isNull(), any(), isNull(), anyList(), anyMap());
+                isNull(), any(), isNull(), anyList(), anyMap(), anyMap());
         order.verify(execution).waitForRequestInterval(15L);
         order.verify(execution).executeRequest(eq("https://example.test/two"), any(), anyList(), isNull(),
-                isNull(), any(), isNull(), anyList(), anyMap());
+                isNull(), any(), isNull(), anyList(), anyMap(), anyMap());
         verifyNoMoreInteractions(configs, items, cookies, headers, execution);
     }
 
@@ -63,9 +68,9 @@ class SpiderBatchExecutionTest {
         service.executeBatch("detail", List.of(new SpiderReqTO("detail", null, List.of("one")),
                 new SpiderReqTO("detail", null, List.of("two"))));
         verify(execution).executeRequest(eq("https://example.test/one"), any(), anyList(), isNull(),
-                isNull(), any(), isNull(), eq(List.of("one")), anyMap());
+                isNull(), any(), isNull(), eq(List.of("one")), anyMap(), anyMap());
         verify(execution).executeRequest(eq("https://example.test/two"), any(), anyList(), isNull(),
-                isNull(), any(), isNull(), eq(List.of("two")), anyMap());
+                isNull(), any(), isNull(), eq(List.of("two")), anyMap(), anyMap());
         verify(configs).getById("detail");
         verify(items).getBySpiderId("detail");
         verifyNoMoreInteractions(configs, items);
@@ -75,19 +80,63 @@ class SpiderBatchExecutionTest {
     void failedUrlReturnsAnEmptyResultAndDoesNotShiftLaterBatchResults() throws Exception {
         doThrow(new IllegalArgumentException("Malformed URL"))
                 .when(execution).executeRequest(eq("{{$.workno}}?locale=zh_TW"), any(), anyList(),
-                        any(), any(), any(), any(), anyList(), anyMap());
+                        any(), any(), any(), any(), anyList(), anyMap(), anyMap());
         doAnswer(invocation -> {
             com.jayway.jsonpath.DocumentContext result = invocation.getArgument(5);
             result.put("$", "title", "success");
             return null;
         }).when(execution).executeRequest(eq("https://example.test/two"), any(), anyList(),
-                any(), any(), any(), any(), anyList(), anyMap());
+                any(), any(), any(), any(), anyList(), anyMap(), anyMap());
 
         var results = service.executeBatch("detail", List.of(
                 new SpiderReqTO("detail", "{{$.workno}}?locale=zh_TW", null),
                 new SpiderReqTO("detail", "https://example.test/two", null)));
 
         assertEquals(List.of("{}", "{\"title\":\"success\"}"), results);
+    }
+
+    @Test
+    void challengeStopsTheBatchAndReturnsCompletedResults() throws Exception {
+        doAnswer(invocation -> {
+            com.jayway.jsonpath.DocumentContext result = invocation.getArgument(5);
+            result.put("$", "title", "first");
+            return null;
+        }).when(execution).executeRequest(eq("https://example.test/one"), any(), anyList(),
+                any(), any(), any(), any(), anyList(), anyMap(), anyMap());
+        doThrow(new ChallengeRequiredException("example.test", "https://example.test/two"))
+                .when(execution).executeRequest(eq("https://example.test/two"), any(), anyList(),
+                        any(), any(), any(), any(), anyList(), anyMap(), anyMap());
+
+        var results = service.executeBatch("detail", List.of(
+                new SpiderReqTO("detail", "https://example.test/one", null),
+                new SpiderReqTO("detail", "https://example.test/two", null),
+                new SpiderReqTO("detail", "https://example.test/three", null)));
+
+        assertEquals(List.of("{\"title\":\"first\"}"), results);
+        verify(notifications).notify(argThat((NotificationCreateTO event) ->
+                "CHALLENGE_REQUIRED:example.test".equals(event.dedupKey())));
+        verify(execution, never()).executeRequest(eq("https://example.test/three"), any(), anyList(),
+                any(), any(), any(), any(), anyList(), anyMap(), anyMap());
+    }
+
+    @Test
+    void notificationFailureStillReturnsCompletedResults() throws Exception {
+        doThrow(new ChallengeRequiredException("example.test", "https://example.test/one"))
+                .when(execution).executeRequest(eq("https://example.test/one"), any(), anyList(),
+                        any(), any(), any(), any(), anyList(), anyMap(), anyMap());
+        when(notifications.notify(any())).thenThrow(new IllegalStateException("db down"));
+
+        var results = service.executeBatch("detail",
+                List.of(new SpiderReqTO("detail", "https://example.test/one", null)));
+
+        assertEquals(List.of(), results);
+    }
+
+    @Test
+    void batchWithoutChallengesDoesNotNotify() throws Exception {
+        service.executeBatch("detail", List.of(new SpiderReqTO("detail", "https://example.test/one", null)));
+
+        verifyNoInteractions(notifications);
     }
 
     @Test
@@ -122,9 +171,9 @@ class SpiderBatchExecutionTest {
         verify(configs).getById("detail");
         verify(items).getBySpiderId("detail");
         verify(execution).executeRequest(eq("https://example.test/one"), any(), anyList(), isNull(),
-                isNull(), any(), isNull(), anyList(), anyMap());
+                isNull(), any(), isNull(), anyList(), anyMap(), anyMap());
         verify(execution).executeRequest(eq("https://example.test/two"), any(), anyList(), isNull(),
-                isNull(), any(), isNull(), anyList(), anyMap());
+                isNull(), any(), isNull(), anyList(), anyMap(), anyMap());
     }
 
     @Test

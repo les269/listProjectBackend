@@ -7,6 +7,8 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationConfig;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationDataPK;
 import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
+import com.lsb.listProjectBackend.service.common.HostCredentialService;
+import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.spider.*;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
@@ -28,7 +30,7 @@ class SpiderPaginationExecutionServiceTest {
     private final Map<List<String>, SpiderPaginationDataTO> stored = new HashMap<>();
     private final SpiderPaginationExecutionService service = new SpiderPaginationExecutionService(configs, data,
             new SpiderPaginationParameterService(), requests, mock(HeadersService.class), mock(CookieListService.class),
-            new SpiderPaginationUpdatePolicy());
+            new SpiderPaginationUpdatePolicy(), mock(HostCredentialService.class), mock(NotificationService.class));
 
     private SpiderPaginationConfig configure() {
         var config = new SpiderPaginationConfig();
@@ -83,7 +85,7 @@ class SpiderPaginationExecutionServiceTest {
         doAnswer(call -> {
             call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "new")));
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
 
         service.execute("test");
         assertTrue(stored.containsKey(List.of("test", "anime-2026", "old")));
@@ -107,7 +109,7 @@ class SpiderPaginationExecutionServiceTest {
             verify(data, never()).synchronize(anyList(), anyList());
             call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "new")));
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
 
         assertEquals("new", service.execute("test").getFirst().dataId());
         assertFalse(stored.containsKey(List.of("test", "anime-2026", "old")));
@@ -147,7 +149,7 @@ class SpiderPaginationExecutionServiceTest {
             result.put("$", "items", List.of(Map.of("id", "new")));
             result.put("$", "next", "https://example.test/page/2");
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
 
         assertThrows(IllegalStateException.class, () -> service.execute("test"));
         assertTrue(stored.containsKey(List.of("test", "anime-2026", "old")));
@@ -168,14 +170,14 @@ class SpiderPaginationExecutionServiceTest {
             result.put("$", "items", List.of(Map.of("id", url.endsWith("/1") ? "a" : "b", "title", "complete extracted data")));
             if (url.endsWith("/1")) result.put("$", "next", "https://example.test/page/2");
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
         var result = service.execute("test");
         assertEquals(List.of("a", "b"), result.stream().map(SpiderPaginationDataTO::dataId).toList());
         assertEquals("complete extracted data", result.getFirst().data().get("title"));
         assertNotNull(result.getFirst().lastSuccessTime());
         verify(data, times(1)).updateAll(anyList());
-        verify(requests).executeRequest(eq("https://example.test/page/1"), any(), anyList(), any(), any(), any(), isNull(), anyList(), anyMap());
-        verify(requests).executeRequest(eq("https://example.test/page/2"), any(), anyList(), any(), any(), any(), eq(100L), anyList(), anyMap());
+        verify(requests).executeRequest(eq("https://example.test/page/1"), any(), anyList(), any(), any(), any(), isNull(), anyList(), anyMap(), anyMap());
+        verify(requests).executeRequest(eq("https://example.test/page/2"), any(), anyList(), any(), any(), any(), eq(100L), anyList(), anyMap(), anyMap());
     }
 
     @Test
@@ -190,13 +192,13 @@ class SpiderPaginationExecutionServiceTest {
         doAnswer(call -> {
             call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "same-id")));
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
         assertEquals(2, service.execute("test").size());
         assertEquals(2, stored.size());
         verify(data, times(1)).getBySpiderPaginationId("test");
         verify(data, times(1)).updateAll(anyList());
-        verify(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), isNull(), anyList(), anyMap());
-        verify(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), eq(100L), anyList(), anyMap());
+        verify(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), isNull(), anyList(), anyMap(), anyMap());
+        verify(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), eq(100L), anyList(), anyMap(), anyMap());
     }
 
     @Test
@@ -207,7 +209,7 @@ class SpiderPaginationExecutionServiceTest {
             result.put("$", "items", List.of(Map.of("id", "a")));
             result.put("$", "next", "https://example.test/page/1");
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
         assertThrows(Exception.class, () -> service.execute("test"));
         assertEquals(1, stored.size());
         assertNull(stored.values().iterator().next().lastSuccessTime());
@@ -219,7 +221,7 @@ class SpiderPaginationExecutionServiceTest {
         doAnswer(call -> {
             call.<DocumentContext>getArgument(5).put("$", "items", items);
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
     }
 
     @Test
@@ -259,10 +261,10 @@ class SpiderPaginationExecutionServiceTest {
             result.put("$", "items", List.of(Map.of("id", first ? "a" : "b")));
             result.put("$", "next", first ? List.of("https://example.test/page/2") : List.of());
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
 
         assertEquals(List.of("a", "b"), service.execute("test").stream().map(SpiderPaginationDataTO::dataId).toList());
-        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
     }
 
     @Test
@@ -273,10 +275,10 @@ class SpiderPaginationExecutionServiceTest {
             result.put("$", "items", List.of(Map.of("id", "a")));
             result.put("$", "next", List.of("https://example.test/page/2", "https://example.test/page/3"));
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
 
         assertThrows(Exception.class, () -> service.execute("test"));
-        verify(requests, times(1)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        verify(requests, times(1)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
     }
 
     @Test
@@ -289,17 +291,17 @@ class SpiderPaginationExecutionServiceTest {
                 result.put("$", "next", "https://example.test/page/2");
             }
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
 
         assertEquals(List.of("only"), service.execute("test").stream().map(SpiderPaginationDataTO::dataId).toList());
-        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
     }
 
     @Test
     void ruleKeyMustExistInExtractionRules() throws Exception {
         configure().setItemRuleKey("unknown");
         assertThrows(Exception.class, () -> service.execute("test"));
-        verify(requests, never()).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        verify(requests, never()).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
     }
 
     @Test
@@ -326,7 +328,7 @@ class SpiderPaginationExecutionServiceTest {
             var result = call.<DocumentContext>getArgument(5);
             result.put("$", "items", List.of(Map.of("id", "a", "title", "new")));
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
         assertTrue(service.execute("test").isEmpty());
         assertEquals(old, stored.get(List.of("test", "anime-2026", "a")));
         verify(requests).loadReplaceValueMaps(anyList(), anyList(), anyList());
@@ -354,7 +356,7 @@ class SpiderPaginationExecutionServiceTest {
             result.put("$", "items", List.of(Map.of("id", first ? "a" : "b")));
             if (first) result.put("$", "next", "https://example.test/page/2");
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
         assertEquals(List.of("a", "b"), service.execute("test").stream().map(SpiderPaginationDataTO::dataId).toList());
         assertNotNull(stored.get(List.of("test", "anime-2026", "a")).lastSuccessTime());
     }
@@ -377,14 +379,14 @@ class SpiderPaginationExecutionServiceTest {
         doAnswer(call -> {
             call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "a")));
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
 
         assertTrue(service.execute("test").isEmpty());
         verify(requests).loadReplaceValueMaps(anyList(), anyList(), anyList());
         verifyNoMoreInteractions(requests);
         assertEquals(List.of("anime-2025", "anime-2026"), service.execute("test", true).stream()
                 .map(SpiderPaginationDataTO::groupId).toList());
-        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
     }
 
     @Test
@@ -393,9 +395,9 @@ class SpiderPaginationExecutionServiceTest {
         doAnswer(call -> {
             call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "a")));
             return null;
-        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap());
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
         service.execute("test");
         service.execute("test");
-        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), isNull(), anyList(), anyMap());
+        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), isNull(), anyList(), anyMap(), anyMap());
     }
 }

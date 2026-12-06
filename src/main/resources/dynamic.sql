@@ -224,3 +224,27 @@ create TABLE IF NOT EXISTS spider_pagination_data (
     last_success_time TIMESTAMP,
     PRIMARY KEY (spider_pagination_id, group_id, data_id)
 );
+
+create TABLE IF NOT EXISTS host_credential (
+    host TEXT NOT NULL,
+    headers TEXT NOT NULL DEFAULT '[]',
+    cookies TEXT NOT NULL DEFAULT '[]',
+    updated_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (host)
+);
+
+create TABLE IF NOT EXISTS notification (
+    notification_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'INFO',
+    message TEXT NOT NULL,
+    params TEXT NOT NULL DEFAULT '{}',
+    dedup_key TEXT UNIQUE,
+    occurrence_count INTEGER NOT NULL DEFAULT 1,
+    read_time TIMESTAMP,
+    created_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (notification_id)
+);
+
+create index IF NOT EXISTS idx_notification_updated_time ON notification(updated_time);

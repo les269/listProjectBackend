@@ -1,6 +1,9 @@
 # OpenAPI 給前端 AI 使用
 
-本專案使用 springdoc 自動掃描 Spring MVC Controller 與 DTO，產生 OpenAPI；不包含 Swagger UI。
+本專案使用 springdoc 自動掃描 Spring MVC Controller 與 DTO，產生 OpenAPI，並提供 Swagger UI：
+<http://localhost:8081/list-project-backend/swagger-ui.html>
+
+Swagger UI 上方有篩選框（`springdoc.swagger-ui.filter: true`），可依分組名稱篩選。分組名稱由 Controller 類別名稱轉成小寫加連字號，例如 `NotificationController` 為 `notification-controller`，輸入 `notification` 即可。
 
 ## 取得規格
 
@@ -31,7 +34,7 @@ Invoke-WebRequest -Uri 'http://localhost:8081/list-project-backend/v3/api-docs' 
 
 ## Whitelabel Error Page／404
 
-請確認完整網址包含 `/list-project-backend/v3/api-docs`。目前沒有安裝 Swagger UI，因此 `/swagger-ui.html` 不提供頁面。
+請確認完整網址包含 context path，例如 `/list-project-backend/v3/api-docs` 或 `/list-project-backend/swagger-ui.html`。
 
 若規格網址也回傳 404，先停止目前執行的後端，重新載入 Gradle 專案，再啟動。可直接從專案根目錄執行，確保使用 Gradle 的最新依賴：
 

@@ -13,6 +13,8 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.*;
 import com.lsb.listProjectBackend.repository.dynamic.common.ReplaceValueMapRepository;
 import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
+import com.lsb.listProjectBackend.service.common.HostCredentialService;
+import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
 
@@ -53,7 +55,8 @@ class ReplaceValueMapExecutionTest {
         stubTable("男");
         var configs = mock(SpiderConfigService.class);
         var items = mock(SpiderItemService.class);
-        var service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null);
+        var service = new SpiderServiceImpl(configs, items, cookies, execution, headers, null,
+            mock(HostCredentialService.class), mock(NotificationService.class));
         when(configs.getById("batch")).thenReturn(new SpiderConfigTO("batch", "", 1, null, false, null, null));
 
         var fixed = new ValuePipeline();
@@ -138,7 +141,8 @@ class ReplaceValueMapExecutionTest {
         setting.setMode(Global.ExtractionRuleMode.JSON_PATH);
         setting.setTestData(testData);
         setting.setExtractionRuleList(List.of(rule("gender", "$.gender", List.of(replacement("gender")))));
-        var service = new SpiderServiceImpl(null, null, cookies, execution, headers, null);
+        var service = new SpiderServiceImpl(null, null, cookies, execution, headers, null,
+            mock(HostCredentialService.class), mock(NotificationService.class));
 
         assertEquals("男", JsonPath.parse(service.previewExtraction(new SpiderItemTO("item", "", setting, null)))
                 .read("$.gender"));
@@ -169,13 +173,19 @@ class ReplaceValueMapExecutionTest {
         var second = mock(org.jsoup.Connection.class, RETURNS_SELF);
         when(first.request()).thenReturn(mock(org.jsoup.Connection.Request.class));
         when(second.request()).thenReturn(mock(org.jsoup.Connection.Request.class));
-        when(first.get()).thenReturn(org.jsoup.Jsoup.parse(
+        var firstResponse = mock(org.jsoup.Connection.Response.class);
+        var secondResponse = mock(org.jsoup.Connection.Response.class);
+        when(firstResponse.statusCode()).thenReturn(200);
+        when(secondResponse.statusCode()).thenReturn(200);
+        when(firstResponse.parse()).thenReturn(org.jsoup.Jsoup.parse(
                 "{\"id\":\"1\",\"gender\":\"MALE\",\"next\":\"https://example.test/2\"}"));
-        when(second.get()).thenReturn(org.jsoup.Jsoup.parse("{\"id\":\"2\",\"gender\":\"MALE\"}"));
+        when(secondResponse.parse()).thenReturn(org.jsoup.Jsoup.parse("{\"id\":\"2\",\"gender\":\"MALE\"}"));
+        when(first.execute()).thenReturn(firstResponse);
+        when(second.execute()).thenReturn(secondResponse);
         doReturn(first).when(requests).getConnection("https://example.test/1");
         doReturn(second).when(requests).getConnection("https://example.test/2");
         var service = new SpiderPaginationExecutionService(configs, data, parameters, requests, headers, cookies,
-                new SpiderPaginationUpdatePolicy());
+                new SpiderPaginationUpdatePolicy(), mock(HostCredentialService.class), mock(NotificationService.class));
 
         var results = service.execute("pages");
 
@@ -183,8 +193,8 @@ class ReplaceValueMapExecutionTest {
         assertEquals(Map.of("gender", "男"), results.getFirst().data());
         var order = inOrder(repository, first, second);
         order.verify(repository).findAllById(Set.of("gender"));
-        order.verify(first).get();
-        order.verify(second).get();
+        order.verify(first).execute();
+        order.verify(second).execute();
         verifyNoMoreInteractions(repository);
     }
 }

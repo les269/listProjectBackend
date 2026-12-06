@@ -266,6 +266,19 @@ public class Global {
         MANUAL // 使用者手動執行
     }
 
+    /** 通知類型。 */
+    public enum NotificationType {
+        CHALLENGE_REQUIRED // 請求被網站的驗證頁擋下，需更新 host 憑證
+    }
+
+    /** 通知嚴重程度。 */
+    public enum NotificationSeverity {
+        INFO, WARN, ERROR
+    }
+
+    /** 通知清單最多回傳的筆數。 */
+    public static final int NOTIFICATION_LIST_LIMIT = 200;
+
     /** SQLITE_BACKUP 的 target_id：備份 local DB 本身。 */
     public static final String SQLITE_BACKUP_TARGET_LOCAL = "LOCAL";
     /** SQLITE_BACKUP 的 target_id：備份執行當下選定的 dynamic DB。 */

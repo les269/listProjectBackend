@@ -9,6 +9,8 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderItemSetting;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ValuePipeline;
 import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
+import com.lsb.listProjectBackend.service.common.HostCredentialService;
+import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.spider.ExtractionRuleServiceImpl;
 import com.lsb.listProjectBackend.service.spider.SpiderConfigService;
 import com.lsb.listProjectBackend.service.spider.SpiderExecutionService;
@@ -118,7 +120,8 @@ class SpiderEmptyUrlTest {
         when(headers.getMapByRefIdsAndType(anyList(), any())).thenReturn(Map.of());
         doReturn(mock(Connection.class)).when(execution).getConnection("https://example.test/seed");
         doNothing().when(execution).useExtraction(any(), any(), anyList(), any(), anyList());
-        return new SpiderServiceImpl(configs, items, cookies, execution, headers, null);
+        return new SpiderServiceImpl(configs, items, cookies, execution, headers, null,
+            mock(HostCredentialService.class), mock(NotificationService.class));
     }
 
     private ExtractionRule fixedRule() {
