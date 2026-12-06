@@ -17,10 +17,9 @@ Gradle (Kotlin DSL) is the active build. Ignore `pom.xml.bak`, `mvnw*`, `target/
 .\gradlew.bat bootRun                                      # http://localhost:8081/list-project-backend
 .\gradlew.bat bootJar                                      # build/libs/list-project-backend.jar
 .\gradlew.bat deploy                                       # test + bootJar → 停服務 → 複製 JAR → 啟服務
-.\gradlew.bat installPlaywrightChromium                    # Playwright's bundled Chromium
 ```
 
-No lint/format task exists. Swagger UI is provided by springdoc (see `docs/openapi.md`). Playwright smoke tests (`PlaywrightBrowserSmokeTest`) only run with Google Chrome installed and `$env:PLAYWRIGHT_SMOKE_TEST='true'`.
+No lint/format task exists. Swagger UI is provided by springdoc (see `docs/openapi.md`).
 
 ## Architecture
 
@@ -50,7 +49,7 @@ Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spi
 
 `service/spider` is the largest subsystem.
 
-- `SpiderExecutionService` fetches pages: JSoup for HTML and Playwright for pages that need a browser.
+- `SpiderExecutionService` fetches pages with JSoup.
 - `ExtractionRuleService` and `utils/ValuePipelineUtils` extract values with CSS selectors or JsonPath, then pass them through transform pipelines (replace-value maps, OpenCC Chinese conversion).
 - The pagination services (`SpiderPagination*`) handle multi-page flows.
 - Group datasets (`service/dataset`) feed spider results into datasets.

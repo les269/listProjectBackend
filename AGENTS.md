@@ -15,7 +15,6 @@ Use the Gradle wrapper from the repository root with a Java 21+ JDK. Gradle is t
 - `.\gradlew.bat bootRun` — start locally on port `8081`, under `/list-project-backend`.
 - `.\gradlew.bat bootJar` — create `build/libs/list-project-backend.jar`.
 - `.\gradlew.bat deploy` — run tests and bootJar, stop the WinSW service, copy the JAR to the deploy dir, then start the service.
-- `.\gradlew.bat installPlaywrightChromium` — install Playwright's bundled Chromium.
 
 On Unix, substitute `./gradlew` for `.\gradlew.bat`.
 
@@ -28,7 +27,7 @@ Use UTF-8, four-space indentation, `PascalCase` class names, and `camelCase` met
 - 迴圈內僅處理記憶體資料；需要新增、修改或刪除資料時，先收集變更，再於迴圈外使用批次操作。避免在迴圈內觸發 JPA lazy loading 等隱含查詢。
 
 ## Testing Guidelines
-Tests use JUnit Jupiter, Spring Boot Test, and Mockito. Name classes `*Test` and methods after observable behavior. Cover changed behavior, mapping contracts, and relevant edge cases; no coverage threshold is configured. Keep tests independent of developer databases and external services. Browser smoke tests require installed Google Chrome and PowerShell `$env:PLAYWRIGHT_SMOKE_TEST='true'` before running tests.
+Tests use JUnit Jupiter, Spring Boot Test, and Mockito. Name classes `*Test` and methods after observable behavior. Cover changed behavior, mapping contracts, and relevant edge cases; no coverage threshold is configured. Keep tests independent of developer databases and external services.
 
 ## Commit & Pull Request Guidelines
 History uses prefixes such as `feat:`, `refactor:`, `test:`, and `chore:`, often with Traditional Chinese descriptions. Keep commits focused. PRs should explain behavior changes, link relevant issues, record validation commands/results, and document configuration or schema changes. Update `docs/` when API contracts change.
