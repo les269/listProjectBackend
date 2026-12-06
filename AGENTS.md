@@ -14,7 +14,7 @@ Use the Gradle wrapper from the repository root with a Java 21+ JDK. Gradle is t
 - `.\gradlew.bat test --tests '*ApiRequestConfigContractTest'` — run a focused test class.
 - `.\gradlew.bat bootRun` — start locally on port `8081`, under `/list-project-backend`.
 - `.\gradlew.bat bootJar` — create `build/libs/list-project-backend.jar`.
-- `.\gradlew.bat deploy` — run tests and bootJar, stop the WinSW service, copy the JAR to the deploy dir, then start the service.
+- `.\gradlew.bat deploy` — run tests and bootJar, end the `listProjectBackend` logon scheduled task, copy the JAR to the deploy dir, then run the task again. The backend runs as a logon task (registered by `scripts/register-logon-task.ps1`), not a Windows service, so `/api/open-file` can show Explorer in the user's session.
 
 On Unix, substitute `./gradlew` for `.\gradlew.bat`.
 

@@ -16,7 +16,7 @@ Gradle (Kotlin DSL) is the active build. Ignore `pom.xml.bak`, `mvnw*`, `target/
 .\gradlew.bat test --tests '*SpiderMappingServiceTest.someMethod'  # single method
 .\gradlew.bat bootRun                                      # http://localhost:8081/list-project-backend
 .\gradlew.bat bootJar                                      # build/libs/list-project-backend.jar
-.\gradlew.bat deploy                                       # test + bootJar → 停服務 → 複製 JAR → 啟服務
+.\gradlew.bat deploy                                       # test + bootJar → 結束排程工作 → 複製 JAR → 執行排程工作（見 scripts/register-logon-task.ps1）
 ```
 
 No lint/format task exists. Swagger UI is provided by springdoc (see `docs/openapi.md`).

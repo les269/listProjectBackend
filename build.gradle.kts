@@ -71,32 +71,48 @@ springBoot {
 
 
 // 手動部署：.\gradlew.bat deploy
-// 部署目錄是 WinSW 包裝的 Windows 服務（java -jar 執行），不是外部 Tomcat，換檔前必須先停服務。
-// 流程：test + bootJar 成功 → 停服務 → 複製 JAR → 啟服務；測試或打包失敗不會停服務。
+// 部署目錄由工作排程器在使用者登入時以 javaw -jar 啟動（scripts/register-logon-task.ps1 註冊），
+// 不用 Windows 服務：服務在 Session 0，/api/open-file 開的 explorer 視窗使用者看不到。
+// 流程：test + bootJar 成功 → 結束工作 → 複製 JAR → 執行工作；測試或打包失敗不會停止後端。
 // build / bootJar 不會觸發部署，避免更新半成品。
 val deployDir = "C:/code/listProjectBackend-tomcat"
-val serviceExePath = "$deployDir/listProjectBackend-service.exe"
+val deployTaskName = "listProjectBackend"
 
 tasks.register<Exec>("stopServiceForDeploy") {
     group = "deployment"
-    description = "停止 Windows 服務"
+    description = "結束後端排程工作"
     dependsOn("test", "bootJar")
-    commandLine(serviceExePath, "stop")
-    // 服務原本就停止時 stop 會回傳非 0，不視為失敗
+    commandLine("schtasks", "/end", "/tn", deployTaskName)
+    // 工作原本就沒在執行時不視為失敗
     isIgnoreExitValue = true
     onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
+    doLast {
+        // schtasks /end 不等程序完全結束，等工作離開 Running 狀態（JAR 解除鎖定）再複製
+        val deadline = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < deadline) {
+            // State 是列舉名稱，不受系統語系影響（schtasks /query 的狀態文字會被翻譯）
+            val query = ProcessBuilder(
+                "powershell", "-NoProfile", "-Command",
+                "(Get-ScheduledTask -TaskName '$deployTaskName').State"
+            ).redirectErrorStream(true).start()
+            val state = query.inputStream.bufferedReader().readText().trim()
+            query.waitFor()
+            if (state != "Running") break
+            Thread.sleep(500)
+        }
+    }
 }
 
 tasks.register<Exec>("startServiceAfterDeploy") {
     group = "deployment"
-    description = "啟動 Windows 服務"
-    commandLine(serviceExePath, "start")
+    description = "執行後端排程工作"
+    commandLine("schtasks", "/run", "/tn", deployTaskName)
     onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
 }
 
 tasks.register<Copy>("deploy") {
     group = "deployment"
-    description = "測試通過後停止服務、複製 JAR 到部署目錄並重新啟動服務"
+    description = "測試通過後結束後端、複製 JAR 到部署目錄並重新啟動"
     dependsOn("stopServiceForDeploy")
     from(tasks.bootJar.flatMap { it.archiveFile })
     into(deployDir)
