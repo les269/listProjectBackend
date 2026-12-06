@@ -15,7 +15,8 @@ Gradle (Kotlin DSL) is the active build. Ignore `pom.xml.bak`, `mvnw*`, `target/
 .\gradlew.bat test --tests '*ApiRequestConfigContractTest' # single class
 .\gradlew.bat test --tests '*SpiderMappingServiceTest.someMethod'  # single method
 .\gradlew.bat bootRun                                      # http://localhost:8081/list-project-backend
-.\gradlew.bat bootWar                                      # build/libs/list-project-backend.war
+.\gradlew.bat bootJar                                      # build/libs/list-project-backend.jar
+.\gradlew.bat deploy                                       # test + bootJar → 停服務 → 複製 JAR → 啟服務
 .\gradlew.bat installPlaywrightChromium                    # Playwright's bundled Chromium
 ```
 

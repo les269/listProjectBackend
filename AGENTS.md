@@ -13,7 +13,8 @@ Use the Gradle wrapper from the repository root with a Java 21+ JDK. Gradle is t
 - `.\gradlew.bat test` — run the JUnit suite.
 - `.\gradlew.bat test --tests '*ApiRequestConfigContractTest'` — run a focused test class.
 - `.\gradlew.bat bootRun` — start locally on port `8081`, under `/list-project-backend`.
-- `.\gradlew.bat bootWar` — create `build/libs/list-project-backend.war`.
+- `.\gradlew.bat bootJar` — create `build/libs/list-project-backend.jar`.
+- `.\gradlew.bat deploy` — run tests and bootJar, stop the WinSW service, copy the JAR to the deploy dir, then start the service.
 - `.\gradlew.bat installPlaywrightChromium` — install Playwright's bundled Chromium.
 
 On Unix, substitute `./gradlew` for `.\gradlew.bat`.

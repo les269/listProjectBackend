@@ -1,6 +1,5 @@
 plugins {
     java
-    war
     kotlin("jvm") version "2.4.21"
     kotlin("plugin.spring") version "2.4.21"
     id("org.springframework.boot") version "4.1.1"
@@ -61,8 +60,8 @@ springBoot {
 }
 
 
- tasks.named<org.springframework.boot.gradle.tasks.bundling.BootWar>("bootWar") {
-     archiveFileName.set("${project.name}.war")
+ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+     archiveFileName.set("${project.name}.jar")
  }
 
 
@@ -78,42 +77,36 @@ springBoot {
      options.encoding = "UTF-8"
  }
 
- // 手動部署：.\gradlew.bat deploy
-// 測試通過後才把 WAR 複製到 Tomcat webapps，由 Tomcat autoDeploy 自動重新部署
-// build 不會觸發，避免更新半成品
-tasks.register<Copy>("deploy") {
-    group = "deployment"
-    description = "測試通過後將 WAR 複製到 Tomcat 的 webapps 目錄"
-    dependsOn("test")
-    from(tasks.bootWar.flatMap { it.archiveFile })
-    into("C:/code/listProjectBackend-tomcat")
-}
 
+// 手動部署：.\gradlew.bat deploy
+// 部署目錄是 WinSW 包裝的 Windows 服務（java -jar 執行），不是外部 Tomcat，換檔前必須先停服務。
+// 流程：test + bootJar 成功 → 停服務 → 複製 JAR → 啟服務；測試或打包失敗不會停服務。
+// build / bootJar 不會觸發部署，避免更新半成品。
 val deployDir = "C:/code/listProjectBackend-tomcat"
 val serviceExePath = "$deployDir/listProjectBackend-service.exe"
 
-tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
-    archiveFileName.set("listProjectBackend.jar") // 固定產出的檔名
-    finalizedBy("copyJarToDeploy")
-}
-
 tasks.register<Exec>("stopServiceForDeploy") {
+    group = "deployment"
     description = "停止 Windows 服務"
+    dependsOn("test", "bootJar")
     commandLine(serviceExePath, "stop")
+    // 服務原本就停止時 stop 會回傳非 0，不視為失敗
     isIgnoreExitValue = true
     onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
 }
 
 tasks.register<Exec>("startServiceAfterDeploy") {
+    group = "deployment"
     description = "啟動 Windows 服務"
     commandLine(serviceExePath, "start")
     onlyIf { System.getProperty("os.name").startsWith("Windows", ignoreCase = true) }
 }
 
-tasks.register<Copy>("copyJarToDeploy") {
-    description = "將新的 JAR 檔案複製到 Windows 部署目錄，前提是已經停止了服務"
+tasks.register<Copy>("deploy") {
+    group = "deployment"
+    description = "測試通過後停止服務、複製 JAR 到部署目錄並重新啟動服務"
     dependsOn("stopServiceForDeploy")
-    from(tasks.bootJar.get().archiveFile)
-    into(deployDir) // 指向你的 Windows 部署目錄
+    from(tasks.bootJar.flatMap { it.archiveFile })
+    into(deployDir)
     finalizedBy("startServiceAfterDeploy")
 }

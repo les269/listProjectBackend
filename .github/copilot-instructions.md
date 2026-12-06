@@ -20,7 +20,7 @@ argument-hint: "Describe what you want to create (e.g. new table + CRUD for xxx)
 ./gradlew build
 
 # 僅打包 WAR（不複製）
-./gradlew bootWar
+./gradlew bootJar
 
 # 打包 JAR + 部署到 Windows Service（stop → copy → start）
 ./gradlew copyJarToDeploy
