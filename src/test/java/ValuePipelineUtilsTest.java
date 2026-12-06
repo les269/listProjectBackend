@@ -65,7 +65,7 @@ public class ValuePipelineUtilsTest {
     }
 
     @Test
-    public void applyPipelines_shouldCombineElementTextAsFirstStep() {
+    public void applyPipelines_shouldNotReadElementTextWhenValueIsNull() {
         ValuePipeline combine = new ValuePipeline();
         combine.setEnabled(true);
         combine.setType(Global.ValuePipelineType.COMBINE_TO_STRING);
@@ -74,9 +74,10 @@ public class ValuePipelineUtilsTest {
                 .elements(Jsoup.parse("<span>One</span><span>Two</span>").select("span"))
                 .build();
 
+        // 初始值由呼叫端提取；轉換型 Pipeline 不再自行改讀 elements。
         Object result = ValuePipelineUtils.applyPipelines(List.of(combine), null, context);
 
-        assertEquals("One / Two", result);
+        assertEquals(null, result);
     }
 
     @Test

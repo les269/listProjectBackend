@@ -54,7 +54,8 @@ public class ValuePipelineUtils {
      * 每個 pipeline 的輸出作為下一個 pipeline 的輸入。
      *
      * @param pipelines     pipeline 清單
-     * @param pipelineValue 初始值
+     * @param pipelineValue 初始值，由呼叫端先行提取（SELECT 為元素文字陣列、JSON_PATH 為取值結果）；
+     *                      轉換型 Pipeline 只處理此值，不會自行改讀 elements
      * @param context       執行期上下文（result、elements、replaceValueMaps 等）
      * @return 經所有 pipeline 處理後的最終值
      */
@@ -298,9 +299,6 @@ public class ValuePipelineUtils {
                 break;
             // 以模板字串將 List 組合為單一字串
             case COMBINE_TO_STRING:
-                if (pipelineValue == null && elements != null && !elements.isEmpty()) {
-                    pipelineValue = elements.stream().map(Element::text).toList();
-                }
                 var combineToString = pipeLine.getCombineToString();
                 if (pipelineValue instanceof List && Utils.isNotBlank(combineToString)) {
                     pipelineValue = JsonUtils.replaceValueByJsonPath(combineToString, pipelineValue);
@@ -318,22 +316,14 @@ public class ValuePipelineUtils {
             case CONVERT_TO_ARRAY:
                 pipelineValue = java.util.Collections.singletonList(pipelineValue);
                 break;
-            // 取清單第一個元素（若值為 null 則改取 elements 第一個節點文字）
+            // 取清單第一個元素
             case FIRST_VALUE:
-                if (pipelineValue == null && elements != null && !elements.isEmpty()) {
-                    Element firstElement = elements.first();
-                    pipelineValue = firstElement == null ? null : firstElement.text();
-                }
                 if (pipelineValue instanceof List<?> list) {
                     pipelineValue = list.isEmpty() ? "" : list.getFirst();
                 }
                 break;
-            // 取清單最後一個元素（若值為 null 則改取 elements 最後一個節點文字）
+            // 取清單最後一個元素
             case LAST_VALUE:
-                if (pipelineValue == null && elements != null && !elements.isEmpty()) {
-                    Element lastElement = elements.last();
-                    pipelineValue = lastElement == null ? null : lastElement.text();
-                }
                 if (pipelineValue instanceof List<?> list) {
                     pipelineValue = list.isEmpty() ? "" : list.getLast();
                 }
@@ -343,9 +333,6 @@ public class ValuePipelineUtils {
                 var pattern = pipeLine.getPattern();
                 var replacement = Utils.isBlank(pipeLine.getReplacement()) ? "" : pipeLine.getReplacement();
                 if (Utils.isNotBlank(pattern)) {
-                    if (pipelineValue == null && elements != null && !elements.isEmpty()) {
-                        pipelineValue = normalizeExtractedValue(elements.stream().map(Element::text).toList());
-                    }
                     if (pipelineValue instanceof List<?> list) {
                         pipelineValue = list.stream()
                                 .map(x -> {

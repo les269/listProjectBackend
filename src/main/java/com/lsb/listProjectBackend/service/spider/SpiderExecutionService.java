@@ -261,10 +261,9 @@ public class SpiderExecutionService {
                         .cookies(cookies != null ? cookies : new HashMap<>())
                         .headers(headers != null ? headers : new HashMap<>())
                         .build();
-                Object pipelineValue = ValuePipelineUtils.applyPipelines(pipelines, null, context);
-                if (elements != null && !ValuePipelineUtils.hasEnabledPipelines(pipelines)) {
-                    pipelineValue = elements.stream().map(Element::text).toList();
-                }
+                // 與 JSON_PATH 一致：先由規則提取初始值（未 trim、未去重，保持與元素對應），再交給 Pipelines。
+                Object pipelineValue = elements == null ? null : elements.stream().map(Element::text).toList();
+                pipelineValue = ValuePipelineUtils.applyPipelines(pipelines, pipelineValue, context);
                 JsonUtils.putValue(result, extractionRule.getKey(),
                         ValuePipelineUtils.normalizeExtractedValue(pipelineValue));
             }
