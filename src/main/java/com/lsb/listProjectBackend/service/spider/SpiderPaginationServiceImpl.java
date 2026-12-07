@@ -2,6 +2,7 @@ package com.lsb.listProjectBackend.service.spider;
 
 import com.lsb.listProjectBackend.aop.UseDynamic;
 import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationParamPreviewTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationTO;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPagination;
@@ -9,6 +10,7 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationConfig;
 import com.lsb.listProjectBackend.mapper.spider.SpiderPaginationMapper;
 import com.lsb.listProjectBackend.repository.dynamic.spider.SpiderPaginationRepository;
 import com.lsb.listProjectBackend.utils.JsonUtils;
+import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @UseDynamic
@@ -26,7 +29,11 @@ public class SpiderPaginationServiceImpl implements SpiderPaginationService {
 
     private final SpiderPaginationMapper spiderPaginationMapper;
 
-    private final SpiderPaginationParameterService parameterService;
+    private final SpiderPaginationParameterService spiderPaginationParameterService;
+
+    private final SpiderPaginationDataService spiderPaginationDataService;
+
+    private final SpiderPaginationUpdatePolicy spiderPaginationUpdatePolicy;
 
     @Override
     public List<SpiderPaginationTO> getAll() {
@@ -62,16 +69,25 @@ public class SpiderPaginationServiceImpl implements SpiderPaginationService {
         SpiderPaginationConfig config = req == null || req.paginationConfig() == null
                 ? new SpiderPaginationConfig()
                 : req.paginationConfig();
-        List<Map<String, Object>> combinations;
+        LocalDateTime now = LocalDateTime.now();
         try {
-            combinations = parameterService.expand(config.getParamSettings(), LocalDateTime.now());
+            List<Map<String, Object>> combinations = spiderPaginationParameterService.expand(config.getParamSettings(), now);
+            // 未儲存的新設定沒有既有資料，全部視為新群組
+            Map<String, List<SpiderPaginationDataTO>> existing = req == null || Utils.isBlank(req.spiderPaginationId())
+                    ? Map.of()
+                    : spiderPaginationDataService.getBySpiderPaginationId(req.spiderPaginationId()).stream()
+                            .collect(Collectors.groupingBy(SpiderPaginationDataTO::groupId));
+            return combinations.stream().map(params -> {
+                String groupId = JsonUtils.replaceValueByJsonPath(config.getGroupIdTemplate(), params);
+                LocalDateTime lastSuccessTime = spiderPaginationUpdatePolicy.groupLastSuccessTime(
+                        existing.getOrDefault(groupId, List.of()));
+                return new SpiderPaginationParamPreviewTO(params, groupId,
+                        JsonUtils.replaceValueByJsonPath(config.getStartUrl(), params), lastSuccessTime,
+                        spiderPaginationUpdatePolicy.shouldUpdate(lastSuccessTime, config, params, now, false),
+                        spiderPaginationUpdatePolicy.nextUpdateTime(lastSuccessTime, config, params, now));
+            }).toList();
         } catch (IllegalArgumentException e) {
             throw new LsbException(e.getMessage(), e);
         }
-        return combinations.stream()
-                .map(params -> new SpiderPaginationParamPreviewTO(params,
-                        JsonUtils.replaceValueByJsonPath(config.getGroupIdTemplate(), params),
-                        JsonUtils.replaceValueByJsonPath(config.getStartUrl(), params)))
-                .toList();
     }
 }

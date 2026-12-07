@@ -1,3 +1,4 @@
+import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
 import com.lsb.listProjectBackend.entity.dynamic.spider.*;
 import com.lsb.listProjectBackend.service.spider.SpiderPaginationUpdatePolicy;
 import com.lsb.listProjectBackend.utils.Global;
@@ -54,6 +55,50 @@ class SpiderPaginationUpdatePolicyTest {
                 Map.of("date", "2026-11-05"), now, false));
         assertTrue(policy.shouldUpdate(now.minusDays(2), config,
                 Map.of("date", "2026-11-05"), now, false));
+    }
+
+    @Test
+    void groupLastSuccessTimeUsesLatestAndIgnoresStaleRecords() {
+        LocalDateTime previous = now.minusDays(30);
+        LocalDateTime latest = now.minusHours(1);
+        // 已下架的舊資料保留較早的時間，不影響群組時間
+        assertEquals(latest, policy.groupLastSuccessTime(List.of(
+                record("stale", previous, previous), record("a", latest, latest))));
+        // 上次成功之前失敗留下的 null 資料，之後沒再抓到，忽略
+        assertEquals(latest, policy.groupLastSuccessTime(List.of(
+                record("failedBefore", previous, null), record("a", latest, latest))));
+    }
+
+    @Test
+    void groupLastSuccessTimeIsNullWhenFailedAfterLatestOrNeverSucceeded() {
+        LocalDateTime latest = now.minusDays(2);
+        assertNull(policy.groupLastSuccessTime(List.of(
+                record("a", latest, latest), record("failedAfter", now.minusDays(1), null))));
+        assertNull(policy.groupLastSuccessTime(List.of(
+                record("a", latest, latest), record("unknownUpdate", null, null))));
+        assertNull(policy.groupLastSuccessTime(List.of(record("a", latest, null))));
+        assertNull(policy.groupLastSuccessTime(List.of()));
+    }
+
+    @Test
+    void unresolvableDeadlineFormatIsIllegalArgument() {
+        var config = config();
+        var param = new ParamSetting();
+        param.setParamKey("date");
+        param.setType(Global.ParamType.TIME_RANGE);
+        param.setTimeFormat("MM-dd");
+        config.setParamSettings(List.of(param));
+        config.getUpdateControl().setLastUpdateMode(Global.LastUpdateMode.USE_PARAM);
+        config.getUpdateControl().setLastUpdateParamKey("date");
+        assertThrows(IllegalArgumentException.class,
+                () -> policy.shouldUpdate(now.minusDays(1), config, Map.of("date", "11-03"), now, false));
+        param.setTimeFormat("yyyy-MM-dd");
+        assertThrows(IllegalArgumentException.class,
+                () -> policy.shouldUpdate(now.minusDays(1), config, Map.of("date", "not-a-date"), now, false));
+    }
+
+    private SpiderPaginationDataTO record(String dataId, LocalDateTime updatedTime, LocalDateTime lastSuccessTime) {
+        return new SpiderPaginationDataTO("test", "group", dataId, Map.of(), null, updatedTime, lastSuccessTime);
     }
 
     @Test

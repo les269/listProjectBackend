@@ -155,12 +155,7 @@ public class SpiderPaginationExecutionService {
             throws Exception {
         String groupId = JsonUtils.replaceValueByJsonPath(context.getConfig().getGroupIdTemplate(), params);
         Map<String, SpiderPaginationDataTO> existingInGroup = existing.getOrDefault(groupId, Map.of());
-        LocalDateTime lastSuccessTime = null;
-        if (!existingInGroup.isEmpty()
-                && existingInGroup.values().stream().allMatch(record -> record.lastSuccessTime() != null)) {
-            lastSuccessTime = existingInGroup.values().stream().map(SpiderPaginationDataTO::lastSuccessTime)
-                    .min(LocalDateTime::compareTo).orElse(null);
-        }
+        LocalDateTime lastSuccessTime = updatePolicy.groupLastSuccessTime(existingInGroup.values());
         if (!updatePolicy.shouldUpdate(lastSuccessTime, context.getConfig(), params, LocalDateTime.now(),
                 context.isForce())) {
             return;

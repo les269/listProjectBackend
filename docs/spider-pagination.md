@@ -8,6 +8,9 @@ POST /api/spider/execute-pagination?spiderPaginationId=anime&force=false
 
 回傳本次成功寫入的 `SpiderPaginationDataTO` 列表；跳過更新的資料不包含在回傳值。
 
+抓取期間不寫入資料庫，所有參數組執行完後才一次批次儲存。
+中途失敗時，會先儲存已抓到的資料再拋出錯誤；失敗那一組已抓到的部分不會寫入 `lastSuccessTime`，下次執行會重抓，該組的舊資料也不會被刪除。
+
 ### 刷新單一群組
 
 ```http
@@ -18,8 +21,6 @@ POST /api/spider/execute-pagination?spiderPaginationId=anime&groupId=anime-2026&
 - `force` 照傳入值套用更新控制。
 - 資料表不保存參數值，groupId 只能由目前的參數組合反推；參數設定變更後已產生不出該 groupId 時回傳 400，不發出任何請求。
 - 多個參數組產生同一個 groupId 時全部執行，與全量執行相同。
-抓取期間不寫入資料庫，所有參數組執行完後才一次批次儲存。
-中途失敗時，會先儲存已抓到的資料再拋出錯誤；失敗那一組已抓到的部分不會寫入 `lastSuccessTime`，下次執行會重抓，該組的舊資料也不會被刪除。
 
 ## 資料與翻頁
 
@@ -33,17 +34,29 @@ POST /api/spider/execute-pagination?spiderPaginationId=anime&groupId=anime-2026&
 POST /api/spider-pagination/preview-params
 ```
 
-Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），只讀取 `paramSettings`、`groupIdTemplate`、`startUrl`，不存取資料庫。
+Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），使用 `paramSettings`、`groupIdTemplate`、`startUrl`、`updateControl`；
+並以 `spiderPaginationId` 一次讀取既有資料，計算每組的更新控制結果。
 
 ```json
 [
-  { "params": { "year": "2026", "page": "001" }, "groupId": "2026", "startUrl": "https://example.com/2026?page=001" }
+  {
+    "params": { "year": "2026", "page": "001" },
+    "groupId": "2026",
+    "startUrl": "https://example.com/2026?page=001",
+    "lastSuccessTime": "2026-12-01T10:00:00",
+    "willUpdate": false,
+    "nextUpdateTime": "2026-12-02T10:00:00"
+  }
 ]
 ```
 
 - 回傳全部組合，順序與實際執行相同。
+- `lastSuccessTime`、`willUpdate` 與實際執行（`force=false`）使用相同規則，見[更新控制](#更新控制)；`force=true` 時所有組都會執行。
+- `nextUpdateTime`：下次可以更新的時間，即 `lastSuccessTime + 更新間隔`；已到期時為過去的時間。
+  新群組、上次失敗、沒有設定更新間隔（每次都會更新），或已過截止時間、間隔到期時已超過截止時間（不會再更新）時為 null，請搭配 `willUpdate` 判斷。
+- `spiderPaginationId` 空白或沒有既有資料時，全部視為新群組（`lastSuccessTime = null`、`willUpdate = true`）。
 - 時間參數以伺服器當下時間計算終止時間（`CURRENT_DATE`、`RELATIVE_OFFSET` 等）。
-- 參數設定不完整或不合法（缺少 type、步長非正數、paramKey 重複等）時回傳 400 與錯誤訊息。
+- 參數或更新控制設定不完整或不合法（缺少 type、步長非正數、paramKey 重複、FIXED 缺少 lastUpdateDate、USE_PARAM 的時間格式缺少年份或值無法解析等）時回傳 400 與錯誤訊息。
 
 ### 項目設定
 
@@ -71,8 +84,13 @@ Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），只讀取 `p
 
 ## 更新控制
 
-新資料或沒有 `lastSuccessTime` 的資料先取得首次成功結果。
-既有資料依以下規則決定是否覆寫：
+更新控制以群組（一組參數產生的 groupId）為單位，決定該組本次是否執行。
+群組的上次成功時間取該組所有資料中**最晚**的 `lastSuccessTime`（整組成功時抓到的每一筆都寫入同一個完成時間；
+保留歷史時已下架的舊資料留著較早的時間，不影響群組時間）。
+以下情況一律執行：新群組、從未成功過、上次成功之後又失敗過。
+「上次成功之後又失敗過」以 `lastSuccessTime` 為 null 的資料判斷：其 `updatedTime` 不早於上次成功時間才算；
+較早的 null 資料是之後已成功、但沒再抓到的舊資料，忽略。
+其餘群組依以下規則決定：
 
 - `lastUpdateMode = FIXED`：超過 `lastUpdateDate` 後停止更新。
 - `lastUpdateMode = USE_PARAM`：以指定 TIME_RANGE 參數當前的格式化值作為截止時間；缺少的月／日補 1，時間補 0。
@@ -80,7 +98,7 @@ Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），只讀取 `p
 - `updateIntervalMode = USE_PARAM`：使用指定 TIME_RANGE 參數的 `timeInterval/timeIntervalUnit` 作為重抓間隔。
 - `NONE` 不設該項限制；`force=true` 略過期限與間隔。
 
-必須先請求並擷取才能得知 dataId，因此更新控制限制的是儲存覆寫，仍會請求頁面以取得下一頁網址。
+判定不執行的群組直接跳過，不發出任何請求，既有資料保持不變。
 時間沿用後端 `LocalDateTime` 與伺服器時間，日期範圍含起點與終點，數字與時間步長需為正數。
 
 ## 既有資料庫
