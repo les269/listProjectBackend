@@ -14,6 +14,7 @@ import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.spider.*;
 import com.lsb.listProjectBackend.utils.Global;
 import org.jsoup.Connection;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -61,6 +62,7 @@ class SpiderFailureContinuationTest {
         var connection = mock(Connection.class);
         doReturn(connection).when(execution).getConnection("https://example.test/timeout");
         when(connection.ignoreContentType(true)).thenReturn(connection);
+        when(connection.request()).thenReturn(Jsoup.connect("https://example.test/timeout").request());
         when(connection.execute()).thenThrow(new SocketTimeoutException("test timeout"));
 
         var results = service.executeBatch("detail", List.of(

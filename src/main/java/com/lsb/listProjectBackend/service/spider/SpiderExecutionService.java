@@ -157,6 +157,8 @@ public class SpiderExecutionService {
         }
         // 自行檢查狀態碼，才能在拋錯前讀取 header 與內容判斷是否為驗證頁
         connection.ignoreHttpErrors(true);
+        // 送出前記錄，逾時或連線失敗時也能知道是哪個網址
+        log.info("Spider request: {} {}", connection.request().method(), connection.request().url());
         Connection.Response response = connection.execute();
         if (isChallengePage(response)) {
             String url = response.url().toExternalForm();
