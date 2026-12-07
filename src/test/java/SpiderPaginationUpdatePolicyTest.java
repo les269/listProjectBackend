@@ -46,7 +46,8 @@ class SpiderPaginationUpdatePolicyTest {
         config.setParamSettings(List.of(param));
         var control = config.getUpdateControl();
         control.setLastUpdateMode(Global.LastUpdateMode.USE_PARAM);
-        control.setLastUpdateParamKey("date");
+        control.setLastUpdateTemplate("{{$.date}}");
+        control.setLastUpdateFormat("yyyy-MM-dd");
         control.setUpdateIntervalMode(Global.UpdateIntervalMode.USE_PARAM);
         control.setUpdateIntervalParamKey("date");
         assertFalse(policy.shouldUpdate(now.minusDays(3), config,
@@ -80,25 +81,83 @@ class SpiderPaginationUpdatePolicyTest {
         assertNull(policy.groupLastSuccessTime(List.of()));
     }
 
-    @Test
-    void unresolvableDeadlineFormatIsIllegalArgument() {
-        var config = config();
-        var param = new ParamSetting();
-        param.setParamKey("date");
-        param.setType(Global.ParamType.TIME_RANGE);
-        param.setTimeFormat("MM-dd");
-        config.setParamSettings(List.of(param));
-        config.getUpdateControl().setLastUpdateMode(Global.LastUpdateMode.USE_PARAM);
-        config.getUpdateControl().setLastUpdateParamKey("date");
-        assertThrows(IllegalArgumentException.class,
-                () -> policy.shouldUpdate(now.minusDays(1), config, Map.of("date", "11-03"), now, false));
-        param.setTimeFormat("yyyy-MM-dd");
-        assertThrows(IllegalArgumentException.class,
-                () -> policy.shouldUpdate(now.minusDays(1), config, Map.of("date", "not-a-date"), now, false));
-    }
-
     private SpiderPaginationDataTO record(String dataId, LocalDateTime updatedTime, LocalDateTime lastSuccessTime) {
         return new SpiderPaginationDataTO("test", "group", dataId, Map.of(), null, updatedTime, lastSuccessTime);
+    }
+
+    @Test
+    void templateFormatAndOffsetBuildDeadlineFromYearParameter() {
+        var config = deadlineConfig("{{$.year}}-12-31 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS");
+        config.getUpdateControl().setLastUpdateOffset(2);
+        config.getUpdateControl().setLastUpdateOffsetUnit(Global.TimeUnit.MONTH);
+        Map<String, Object> params = Map.of("year", "2025");
+        LocalDateTime deadline = LocalDateTime.of(2026, 2, 28, 23, 59, 59, 999_000_000);
+        assertTrue(policy.shouldUpdate(deadline.minusDays(1), config, params, deadline, false));
+        assertFalse(policy.shouldUpdate(deadline.minusDays(1), config, params, deadline.plusNanos(1), false));
+    }
+
+    @Test
+    void templateCombinesParametersAndMissingFieldsDefault() {
+        // 年、月分成兩個參數；不限 TIME_RANGE
+        var config = deadlineConfig("{{$.year}}/{{$.month}}", "yyyy/MM");
+        config.getUpdateControl().setLastUpdateOffset(-1);
+        config.getUpdateControl().setLastUpdateOffsetUnit(Global.TimeUnit.DAY);
+        Map<String, Object> params = Map.of("year", "2025", "month", "06");
+        // 2025-06-01 00:00 往前 1 天
+        LocalDateTime deadline = LocalDateTime.of(2025, 5, 31, 0, 0);
+        assertTrue(policy.shouldUpdate(deadline.minusDays(1), config, params, deadline, false));
+        assertFalse(policy.shouldUpdate(deadline.minusDays(1), config, params, deadline.plusNanos(1), false));
+    }
+
+    @Test
+    void dayBeyondMonthEndIsAdjustedToLastDay() {
+        var config = deadlineConfig("{{$.year}}-02-31", "yyyy-MM-dd");
+        LocalDateTime deadline = LocalDateTime.of(2025, 2, 28, 0, 0);
+        assertFalse(policy.shouldUpdate(deadline.minusDays(1), config, Map.of("year", "2025"), deadline.plusNanos(1),
+                false));
+        assertTrue(policy.shouldUpdate(deadline.minusDays(1), config, Map.of("year", "2025"), deadline, false));
+    }
+
+    @Test
+    void invalidDeadlineSettingsAreIllegalArgument() {
+        Map<String, Object> params = Map.of("year", "2025");
+        LocalDateTime lastSuccessTime = now.minusDays(1);
+        // 範本或格式未填
+        assertThrows(IllegalArgumentException.class, () -> policy.shouldUpdate(lastSuccessTime,
+                deadlineConfig(null, "yyyy"), params, now, false));
+        assertThrows(IllegalArgumentException.class, () -> policy.shouldUpdate(lastSuccessTime,
+                deadlineConfig("{{$.year}}", null), params, now, false));
+        // 範本參照不存在的參數
+        assertThrows(IllegalArgumentException.class, () -> policy.shouldUpdate(lastSuccessTime,
+                deadlineConfig("{{$.missing}}", "yyyy"), params, now, false));
+        // 格式缺少年份
+        assertThrows(IllegalArgumentException.class, () -> policy.shouldUpdate(lastSuccessTime,
+                deadlineConfig("12-31", "MM-dd"), params, now, false));
+        // 格式本身不合法
+        assertThrows(IllegalArgumentException.class, () -> policy.shouldUpdate(lastSuccessTime,
+                deadlineConfig("{{$.year}}", "yyyy{"), params, now, false));
+        // 有偏移量但沒有單位
+        var config = deadlineConfig("{{$.year}}", "yyyy");
+        config.getUpdateControl().setLastUpdateOffset(2);
+        assertThrows(IllegalArgumentException.class,
+                () -> policy.shouldUpdate(lastSuccessTime, config, params, now, false));
+    }
+
+    @Test
+    void storedJsonWithRemovedLastUpdateParamKeyStillDeserializes() throws Exception {
+        try (var jsonb = jakarta.json.bind.JsonbBuilder.create()) {
+            var control = jsonb.fromJson(
+                    "{\"lastUpdateMode\":\"USE_PARAM\",\"lastUpdateParamKey\":\"year\"}", UpdateControl.class);
+            assertEquals(Global.LastUpdateMode.USE_PARAM, control.getLastUpdateMode());
+        }
+    }
+
+    private SpiderPaginationConfig deadlineConfig(String template, String format) {
+        var config = config();
+        config.getUpdateControl().setLastUpdateMode(Global.LastUpdateMode.USE_PARAM);
+        config.getUpdateControl().setLastUpdateTemplate(template);
+        config.getUpdateControl().setLastUpdateFormat(format);
+        return config;
     }
 
     @Test

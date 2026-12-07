@@ -6,6 +6,8 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationConfig;
 import com.lsb.listProjectBackend.entity.dynamic.spider.UpdateControl;
 import com.lsb.listProjectBackend.utils.DateUtils;
 import com.lsb.listProjectBackend.utils.Global;
+import com.lsb.listProjectBackend.utils.JsonUtils;
+import com.lsb.listProjectBackend.utils.Utils;
 import org.springframework.stereotype.Service;
 
 import java.time.DateTimeException;
@@ -74,7 +76,12 @@ public class SpiderPaginationUpdatePolicy {
         return intervalEnd;
     }
 
-    /** 停止更新的截止時間；沒有設定截止時間時回傳 null。 */
+    /**
+     * 停止更新的截止時間；沒有設定截止時間時回傳 null。
+     * <p>
+     * USE_PARAM：以 lastUpdateTemplate 注入參數組成字串（如 {@code {{$.year}}-12-31 23:59:59.999}），
+     * 再以 lastUpdateFormat 解析（缺少的月／日補 1，時間補 0），最後加上 lastUpdateOffset / lastUpdateOffsetUnit。
+     */
     private LocalDateTime deadline(SpiderPaginationConfig config, Map<String, Object> params) {
         UpdateControl control = config.getUpdateControl();
         if (control.getLastUpdateMode() == Global.LastUpdateMode.FIXED) {
@@ -85,23 +92,31 @@ public class SpiderPaginationUpdatePolicy {
         if (control.getLastUpdateMode() != Global.LastUpdateMode.USE_PARAM) {
             return null;
         }
-        ParamSetting setting = timeParameter(config, control.getLastUpdateParamKey());
-        Object value = params.get(setting.getParamKey());
-        if (value == null)
-            throw new IllegalArgumentException("Missing last-update parameter value");
+        if (Utils.isBlank(control.getLastUpdateTemplate()) || Utils.isBlank(control.getLastUpdateFormat())) {
+            throw new IllegalArgumentException("USE_PARAM requires lastUpdateTemplate and lastUpdateFormat");
+        }
+        String text = JsonUtils.replaceValueByJsonPath(control.getLastUpdateTemplate(), params);
+        LocalDateTime deadline;
         try {
-            TemporalAccessor date = DateTimeFormatter.ofPattern(setting.getTimeFormat()).parse(value.toString());
+            TemporalAccessor date = DateTimeFormatter.ofPattern(control.getLastUpdateFormat()).parse(text);
             int year = date.isSupported(ChronoField.YEAR) ? date.get(ChronoField.YEAR)
                     : date.get(ChronoField.YEAR_OF_ERA);
-            return LocalDateTime.of(year, component(date, ChronoField.MONTH_OF_YEAR, 1),
+            deadline = LocalDateTime.of(year, component(date, ChronoField.MONTH_OF_YEAR, 1),
                     component(date, ChronoField.DAY_OF_MONTH, 1), component(date, ChronoField.HOUR_OF_DAY, 0),
                     component(date, ChronoField.MINUTE_OF_HOUR, 0), component(date, ChronoField.SECOND_OF_MINUTE, 0),
                     component(date, ChronoField.NANO_OF_SECOND, 0));
         } catch (DateTimeException e) {
-            // 格式缺少年份或值無法解析時，視為設定錯誤
-            throw new IllegalArgumentException("Cannot resolve last-update deadline from parameter "
-                    + setting.getParamKey() + " value " + value + " with format " + setting.getTimeFormat(), e);
+            // 範本參照不存在的參數、格式缺少年份或值無法解析時，視為設定錯誤
+            throw new IllegalArgumentException("Cannot parse last-update deadline " + text + " with format "
+                    + control.getLastUpdateFormat(), e);
         }
+        Integer offset = control.getLastUpdateOffset();
+        if (offset != null && offset != 0) {
+            if (control.getLastUpdateOffsetUnit() == null)
+                throw new IllegalArgumentException("lastUpdateOffsetUnit is required when lastUpdateOffset is set");
+            deadline = DateUtils.addTime(deadline, offset, control.getLastUpdateOffsetUnit());
+        }
+        return deadline;
     }
 
     /** lastSuccessTime 加上更新間隔；沒有設定更新間隔時回傳 null。 */

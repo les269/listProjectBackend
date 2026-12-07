@@ -56,7 +56,7 @@ Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），使用 `para
   新群組、上次失敗、沒有設定更新間隔（每次都會更新），或已過截止時間、間隔到期時已超過截止時間（不會再更新）時為 null，請搭配 `willUpdate` 判斷。
 - `spiderPaginationId` 空白或沒有既有資料時，全部視為新群組（`lastSuccessTime = null`、`willUpdate = true`）。
 - 時間參數以伺服器當下時間計算終止時間（`CURRENT_DATE`、`RELATIVE_OFFSET` 等）。
-- 參數或更新控制設定不完整或不合法（缺少 type、步長非正數、paramKey 重複、FIXED 缺少 lastUpdateDate、USE_PARAM 的時間格式缺少年份或值無法解析等）時回傳 400 與錯誤訊息。
+- 參數或更新控制設定不完整或不合法（缺少 type、步長非正數、paramKey 重複、FIXED 缺少 lastUpdateDate、USE_PARAM 缺少 lastUpdateTemplate／lastUpdateFormat、範本引用不存在的參數、格式缺少年份或無法解析、有偏移量但缺少單位等）時回傳 400 與錯誤訊息。
 
 ### 項目設定
 
@@ -93,7 +93,18 @@ Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），使用 `para
 其餘群組依以下規則決定：
 
 - `lastUpdateMode = FIXED`：超過 `lastUpdateDate` 後停止更新。
-- `lastUpdateMode = USE_PARAM`：以指定 TIME_RANGE 參數當前的格式化值作為截止時間；缺少的月／日補 1，時間補 0。
+- `lastUpdateMode = USE_PARAM`：由參數組出截止時間，不會改變參數本身（`lastUpdateTemplate`、`lastUpdateFormat` 必填）：
+  1. `lastUpdateTemplate` 以 `{{$.key}}` 注入目前參數組成字串，與 `startUrl` 寫法相同，可引用任何參數或組合多個參數。
+  2. 以 `lastUpdateFormat` 解析該字串；格式沒有的欄位，月／日補 1、時間補 0；日超過該月天數時調整為月底（如 `2025-02-31` → 2/28）。
+  3. 加上 `lastUpdateOffset` / `lastUpdateOffsetUnit`（可為負數；有數量時單位必填；月底自動調整，如 12-31 加 2 個月為 2-28）。
+
+  ```json
+  { "lastUpdateMode": "USE_PARAM",
+    "lastUpdateTemplate": "{{$.year}}-12-31 23:59:59.999", "lastUpdateFormat": "yyyy-MM-dd HH:mm:ss.SSS",
+    "lastUpdateOffset": 2, "lastUpdateOffsetUnit": "MONTH" }
+  ```
+  參數 `year = 2025` 時，2026-02-28 23:59:59.999 之後停止更新。年份請用 `yyyy`；`YYYY` 是週基年，年底跨週時會得到下一年。
+  舊設定的 `lastUpdateParamKey` 已移除（讀取時忽略），請改為 `lastUpdateTemplate = {{$.<paramKey>}}`、`lastUpdateFormat` = 該參數的 `timeFormat`。
 - `updateIntervalMode = FIXED`：到達 `lastSuccessTime + updateInterval/updateIntervalUnit` 才更新。
 - `updateIntervalMode = USE_PARAM`：使用指定 TIME_RANGE 參數的 `timeInterval/timeIntervalUnit` 作為重抓間隔。
 - `NONE` 不設該項限制；`force=true` 略過期限與間隔。
