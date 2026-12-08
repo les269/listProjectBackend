@@ -114,7 +114,7 @@ public class DatasetServiceImpl implements DatasetService {
         // 1. 執行歸檔
         doFiling(datasetConfig);
         long endTime = System.currentTimeMillis();
-        System.out.println("doFiling time: " + (endTime - startTime) + " ms");
+        log.info("doFiling time: {} ms", endTime - startTime);
         startTime = System.currentTimeMillis();
         // 2. 執行爬蟲
         // all 把當前group所擁有資料放入資料集
@@ -128,12 +128,12 @@ public class DatasetServiceImpl implements DatasetService {
         }
 
         endTime = System.currentTimeMillis();
-        System.out.println("spider time: " + (endTime - startTime) + " ms");
+        log.info("spider time: {} ms", endTime - startTime);
         startTime = System.currentTimeMillis();
         // 下載圖片
         doDownloadImage(groupName);
         endTime = System.currentTimeMillis();
-        System.out.println("doDownloadImage time: " + (endTime - startTime) + " ms");
+        log.info("doDownloadImage time: {} ms", endTime - startTime);
     }
 
     @Override

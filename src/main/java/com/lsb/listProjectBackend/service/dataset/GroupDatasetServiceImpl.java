@@ -84,8 +84,7 @@ public class GroupDatasetServiceImpl implements GroupDatasetService {
                             pendingRows.addAll(saveList);
                         }
                     } catch (Exception e) {
-                        System.out.println(
-                                "API call failed for config: " + apiRequestConfig.apiId() + " - " + e.getMessage());
+                        log.warn("API call failed for config: {} - {}", apiRequestConfig.apiId(), e.getMessage());
                     }
                 }
                 if (!pendingRows.isEmpty()) {

@@ -68,7 +68,7 @@ public class ImageServiceImpl implements ImageService {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("download image failed: {}", url, e);
         }
     }
 
