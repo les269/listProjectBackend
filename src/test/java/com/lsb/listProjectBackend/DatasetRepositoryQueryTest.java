@@ -85,6 +85,13 @@ class DatasetRepositoryQueryTest {
     }
 
     @Test
+    void findNameListByGroupNameReturnsOnlyExactGroupOrderedByName() throws Exception {
+        assertEquals(List.of("anime-2000", "anime-2024", "anime-local"),
+                run("findNameListByGroupName", new Class<?>[] { String.class }, "anime"));
+        assertEquals(List.of(), run("findNameListByGroupName", new Class<?>[] { String.class }, "none"));
+    }
+
+    @Test
     void findByGroupNameAndTypeFiltersType() throws Exception {
         assertEquals(List.of("anime-2000", "anime-2024"),
                 run("findByGroupNameAndType", new Class<?>[] { String.class, String.class }, "anime", "all"));

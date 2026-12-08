@@ -17,6 +17,10 @@ public interface DatasetRepository extends JpaRepository<Dataset, String> {
             nativeQuery = true)
     List<Dataset> findByGroupName(@Param("groupName") String groupName);
 
+    @Query(value = "select name from dataset where config ->> 'groupName' = :groupName order by name",
+            nativeQuery = true)
+    List<String> findNameListByGroupName(@Param("groupName") String groupName);
+
     @Query(value = "select * from dataset where config ->> 'groupName' = :groupName"
             + " and config ->> 'type' = :type order by name", nativeQuery = true)
     List<Dataset> findByGroupNameAndType(@Param("groupName") String groupName, @Param("type") String type);

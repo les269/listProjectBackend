@@ -1,0 +1,127 @@
+package com.lsb.listProjectBackend.service.spider;
+
+import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.domain.spider.SpiderJobRequest;
+import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
+import com.lsb.listProjectBackend.domain.spider.SpiderPaginationTO;
+import com.lsb.listProjectBackend.service.dataset.DatasetService;
+import com.lsb.listProjectBackend.service.dataset.GroupDatasetService;
+import com.lsb.listProjectBackend.utils.Global;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class SpiderJobLaunchServiceTest {
+    private final SpiderJobService spiderJobService = mock(SpiderJobService.class);
+    private final SpiderService spiderService = mock(SpiderService.class);
+    private final SpiderPaginationService spiderPaginationService = mock(SpiderPaginationService.class);
+    private final DatasetService datasetService = mock(DatasetService.class);
+    private final GroupDatasetService groupDatasetService = mock(GroupDatasetService.class);
+    private final SpiderJobLaunchServiceImpl service = new SpiderJobLaunchServiceImpl(spiderJobService,
+            spiderService, spiderPaginationService, datasetService, groupDatasetService);
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setup() {
+        when(spiderJobService.submit(anyList())).thenAnswer(call -> ((List<SpiderJobRequest>) call.getArgument(0))
+                .stream()
+                .map(request -> new SpiderJobTO("job", request.jobType(), request.description(), request.lockKeys(),
+                        null, request.params(), Global.SpiderJobStatus.QUEUED, null, null, null, null))
+                .toList());
+    }
+
+    @Test
+    void paginationLocksWholePaginationRegardlessOfGroupId() throws Exception {
+        when(spiderPaginationService.getById("p1")).thenReturn(mock(SpiderPaginationTO.class));
+        when(spiderService.executePagination("p1", true, "g1")).thenReturn(List.of());
+
+        SpiderJobRequest request = submittedRequest(() -> service.launchPagination("p1", true, "g1"));
+
+        assertEquals(Global.SpiderJobType.PAGINATION, request.jobType());
+        assertEquals(List.of("PAGINATION:p1"), request.lockKeys());
+        assertEquals(Map.of("spiderPaginationId", "p1", "force", true, "groupId", "g1"), request.params());
+        assertEquals("共 0 筆資料", request.task().run());
+        verify(spiderService).executePagination("p1", true, "g1");
+    }
+
+    @Test
+    void paginationWithBlankGroupIdRunsAllGroups() throws Exception {
+        when(spiderPaginationService.getById("p1")).thenReturn(mock(SpiderPaginationTO.class));
+
+        SpiderJobRequest request = submittedRequest(() -> service.launchPagination("p1", false, " "));
+        request.task().run();
+
+        assertEquals(List.of("PAGINATION:p1"), request.lockKeys());
+        verify(spiderService).executePagination("p1", false, null);
+    }
+
+    @Test
+    void missingPaginationIsNotSubmitted() {
+        var error = assertThrows(LsbException.class, () -> service.launchPagination("missing", false, null));
+
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatus());
+        verify(spiderJobService, never()).submit(anyList());
+    }
+
+    @Test
+    void datasetListCreatesOneJobPerDistinctDataset() throws Exception {
+        List<SpiderJobTO> jobs = service.launchDatasetListRefresh(List.of("a", "b", "a"));
+
+        assertEquals(2, jobs.size());
+        assertEquals(List.of("DATASET:a"), jobs.get(0).lockKeys());
+        assertEquals(List.of("DATASET:b"), jobs.get(1).lockKeys());
+    }
+
+    @Test
+    void groupRefreshLocksGroupAndAllBoundDatasets() throws Exception {
+        when(groupDatasetService.existGroupDataset("g")).thenReturn(true);
+        when(datasetService.getDatasetNameListByGroup("g")).thenReturn(List.of("a", "b"));
+        when(datasetService.refreshDataByGroup("g")).thenReturn(List.of("a"));
+
+        SpiderJobRequest datasetGroup = submittedRequest(() -> service.launchDatasetGroupRefresh("g"));
+        assertEquals(List.of("GROUP:g", "DATASET:a", "DATASET:b"), datasetGroup.lockKeys());
+        assertEquals("已刷新 1 個資料集：a", datasetGroup.task().run());
+    }
+
+    @Test
+    void groupDatasetRefreshUsesSameLocks() throws Exception {
+        when(groupDatasetService.existGroupDataset("g")).thenReturn(true);
+        when(datasetService.getDatasetNameListByGroup("g")).thenReturn(List.of("a"));
+
+        SpiderJobRequest request = submittedRequest(() -> service.launchGroupDatasetRefresh("g"));
+        request.task().run();
+
+        assertEquals(Global.SpiderJobType.GROUP_DATASET, request.jobType());
+        assertEquals(List.of("GROUP:g", "DATASET:a"), request.lockKeys());
+        verify(groupDatasetService).refreshGroupDataset("g");
+    }
+
+    @Test
+    void missingGroupIsNotSubmitted() {
+        var error = assertThrows(LsbException.class, () -> service.launchGroupDatasetRefresh("missing"));
+
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatus());
+        verify(spiderJobService, never()).submit(anyList());
+    }
+
+    @SuppressWarnings("unchecked")
+    private SpiderJobRequest submittedRequest(Runnable launch) {
+        launch.run();
+        ArgumentCaptor<List<SpiderJobRequest>> requests = ArgumentCaptor.forClass(List.class);
+        verify(spiderJobService).submit(requests.capture());
+        assertEquals(1, requests.getValue().size());
+        return requests.getValue().getFirst();
+    }
+}

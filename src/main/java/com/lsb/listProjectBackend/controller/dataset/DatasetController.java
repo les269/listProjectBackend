@@ -3,7 +3,9 @@ package com.lsb.listProjectBackend.controller.dataset;
 import com.lsb.listProjectBackend.domain.dataset.DatasetDataTO;
 import com.lsb.listProjectBackend.domain.dataset.DatasetQuickRefreshTO;
 import com.lsb.listProjectBackend.domain.dataset.DatasetTO;
+import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
 import com.lsb.listProjectBackend.service.dataset.DatasetService;
+import com.lsb.listProjectBackend.service.spider.SpiderJobLaunchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,6 +18,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class DatasetController {
     private final DatasetService datasetService;
+    private final SpiderJobLaunchService spiderJobLaunchService;
 
     @GetMapping("/get")
     DatasetTO getDataset(@RequestParam("name") String name) {
@@ -47,9 +50,10 @@ public class DatasetController {
         datasetService.deleteDataset(name);
     }
 
+    /** 送出背景任務後立即回傳；此 dataset 已被進行中的任務鎖住時回傳 409。 */
     @GetMapping("/refresh")
-    void refreshData(@RequestParam("name") String name) throws Exception {
-        datasetService.refreshData(name);
+    SpiderJobTO refreshData(@RequestParam("name") String name) {
+        return spiderJobLaunchService.launchDatasetRefresh(name);
     }
 
     @GetMapping("/group")
@@ -57,16 +61,16 @@ public class DatasetController {
         return datasetService.getDatasetListByGroup(groupName);
     }
 
+    /** 送出背景任務後立即回傳；會鎖住群組與所有綁定此群組的 dataset。 */
     @GetMapping("/group/refresh")
-    List<String> refreshDataByGroup(@RequestParam("groupName") String groupName) throws Exception {
-        return datasetService.refreshDataByGroup(groupName);
+    SpiderJobTO refreshDataByGroup(@RequestParam("groupName") String groupName) {
+        return spiderJobLaunchService.launchDatasetGroupRefresh(groupName);
     }
 
+    /** 每個 dataset 各一個背景任務；任何一個被鎖住時整批不送出並回傳 409。 */
     @PostMapping("/name-list/refresh")
-    void refreshDataByNameList(@RequestBody List<String> nameList) throws Exception {
-        for (var name : nameList.stream().distinct().toList()) {
-            datasetService.refreshData(name);
-        }
+    List<SpiderJobTO> refreshDataByNameList(@RequestBody List<String> nameList) {
+        return spiderJobLaunchService.launchDatasetListRefresh(nameList);
     }
 
     @PostMapping("/name-list/get-data")

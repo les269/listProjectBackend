@@ -51,7 +51,7 @@ Dataset 是群組資料（`group_dataset_data`）經過篩選與整理後的視�
 
 ## 群組刷新
 
-`GET /api/dataset/group/refresh?groupName=` 刷新群組內所有 `all` 類型的 Dataset，回傳已刷新的名稱：
+`GET /api/dataset/group/refresh?groupName=` 送出背景任務，刷新群組內所有 `all` 類型的 Dataset，任務結束時 `message` 列出已刷新的名稱（見 [爬蟲背景任務](spider-job.md)）：
 
 1. 執行群組資料刷新（`refreshGroupDataset`，API 類型群組）。
 2. 查詢一次群組資料，在記憶體中為每個 Dataset 過濾與整理。

@@ -1,9 +1,9 @@
 package com.lsb.listProjectBackend.controller.spider;
 
 import com.lsb.listProjectBackend.domain.spider.SpiderItemTO;
-import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
-import java.util.List;
+import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderReqTO;
+import com.lsb.listProjectBackend.service.spider.SpiderJobLaunchService;
 import com.lsb.listProjectBackend.service.spider.SpiderService;
 import lombok.RequiredArgsConstructor;
 
@@ -22,13 +22,15 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class SpiderController {
     private final SpiderService spiderService;
+    private final SpiderJobLaunchService spiderJobLaunchService;
 
+    /** 送出背景任務後立即回傳；同一個 spiderPaginationId 已有進行中的任務時回傳 409。 */
     @PostMapping("/execute-pagination")
-    public List<SpiderPaginationDataTO> executePagination(
+    public SpiderJobTO executePagination(
             @RequestParam("spiderPaginationId") String spiderPaginationId,
             @RequestParam(value = "force", defaultValue = "false") boolean force,
-            @RequestParam(value = "groupId", required = false) String groupId) throws Exception {
-        return spiderService.executePagination(spiderPaginationId, force, groupId);
+            @RequestParam(value = "groupId", required = false) String groupId) {
+        return spiderJobLaunchService.launchPagination(spiderPaginationId, force, groupId);
     }
 
     @PostMapping("/use-url")

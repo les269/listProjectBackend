@@ -126,7 +126,7 @@
 | POST | `/api/setting/update` | 儲存或更新 (`update`) | `Body: req: SettingTO` | `void` |
 | POST | `/api/setting/update/all` | 儲存或更新 (`update`) | `Body: req: List<SettingTO>` | `void` |
 | GET | `/api/setting/get-by-name` | 查詢資料 (`getByName`) | `Query: name: String` | `SettingTO` |
-| POST | `/api/setting/changeDatabase` | 切換資料庫 (`changeDatabase`) | `Body: req: SettingTO` | `void` |
+| POST | `/api/setting/changeDatabase` | 切換資料庫 (`changeDatabase`)；有爬蟲任務進行中時 409 | `Body: req: SettingTO` | `void` |
 
 ### SysController
 
@@ -183,10 +183,10 @@
 | GET | `/api/dataset/all` | 查詢清單 (`getAllDataset`) | 無 | `List<DatasetTO>` |
 | POST | `/api/dataset/update` | 儲存或更新 (`updateDataset`) | `Body: req: DatasetTO` | `void` |
 | DELETE | `/api/dataset/delete` | 刪除資料 (`deleteDataset`) | `Query: name: String` | `void` |
-| GET | `/api/dataset/refresh` | 重新整理資料 (`refreshData`) | `Query: name: String` | `void` |
+| GET | `/api/dataset/refresh` | 送出刷新背景任務 (`refreshData`) | `Query: name: String` | `SpiderJobTO` |
 | GET | `/api/dataset/group` | 查詢群組內的 Dataset (`getDatasetListByGroup`) | `Query: groupName: String` | `List<DatasetTO>` |
-| GET | `/api/dataset/group/refresh` | 刷新群組內所有 `all` 類型 Dataset (`refreshDataByGroup`) | `Query: groupName: String` | `List<String>` |
-| POST | `/api/dataset/name-list/refresh` | 重新整理資料 (`refreshDataByNameList`) | `Body: nameList: List<String>` | `void` |
+| GET | `/api/dataset/group/refresh` | 送出背景任務，刷新群組內所有 `all` 類型 Dataset (`refreshDataByGroup`) | `Query: groupName: String` | `SpiderJobTO` |
+| POST | `/api/dataset/name-list/refresh` | 每個 Dataset 各送出一個刷新背景任務 (`refreshDataByNameList`) | `Body: nameList: List<String>` | `List<SpiderJobTO>` |
 | POST | `/api/dataset/name-list/get-data` | 查詢資料 (`getDatasetDataByNameList`) | `Body: nameList: List<String>` | `List<DatasetDataTO>` |
 | POST | `/api/dataset/quick-refresh` | 快速更新 (`quickRefresh`) | `Body: to: DatasetQuickRefreshTO` | `Map<String,Object>` |
 
@@ -222,7 +222,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | GET | `/api/group-dataset/all` | 查詢清單 (`getAllGroupDataset`) | 無 | `List<GroupDatasetTO>` |
 | POST | `/api/group-dataset/update` | 儲存或更新 (`updateGroupDataset`) | `Body: req: GroupDatasetTO` | `void` |
 | DELETE | `/api/group-dataset/delete` | 刪除資料 (`deleteGroupDataset`) | `Query: groupName: String` | `void` |
-| GET | `/api/group-dataset/refresh` | 重新整理資料 (`refreshGroupDataset`) | `Query: groupName: String` | `void` |
+| GET | `/api/group-dataset/refresh` | 送出群組刷新背景任務 (`refreshGroupDataset`) | `Query: groupName: String` | `SpiderJobTO` |
 
 ### GroupDatasetDataController
 
@@ -344,11 +344,21 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 
 | 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
 | --- | --- | --- | --- | --- |
-| POST | `/api/spider/execute-pagination` | 執行爬取 (`executePagination`) | `Query: spiderPaginationId: String`<br>`Query: force: boolean，預設 false`<br>`Query: groupId: String，可省略` | `List<SpiderPaginationDataTO>` |
+| POST | `/api/spider/execute-pagination` | 執行爬取 (`executePagination`) | `Query: spiderPaginationId: String`<br>`Query: force: boolean，預設 false`<br>`Query: groupId: String，可省略` | `SpiderJobTO` |
 | POST | `/api/spider/use-url` | 執行爬取 (`executeByUrl`) | `Body: req: SpiderReqTO` | `String` |
 | POST | `/api/spider/use-prime-key` | 執行爬取 (`executeByPrimeKeyList`) | `Body: req: SpiderReqTO` | `String` |
 | POST | `/api/spider/preview-extraction` | 預覽擷取結果 (`previewExtraction`) | `Body: req: SpiderItemTO` | `String` |
 | POST | `/api/spider/preview-extraction-with-file` | 預覽擷取結果 (`previewExtractionWithFile`) | `Part: file: MultipartFile`<br>`Part: setting: SpiderItemTO` | `String` |
+
+### SpiderJobController
+
+[Controller 原始碼](../src/main/java/com/lsb/listProjectBackend/controller/spider/SpiderJobController.java)
+
+| 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/spider-job/active` | 進行中的背景任務 (`getActive`) | 無 | `List<SpiderJobTO>` |
+| GET | `/api/spider-job/latest` | 最近的背景任務 (`getLatest`) | `Query: limit: Integer`（選填，預設 50、最多 200） | `List<SpiderJobTO>` |
+| POST | `/api/spider-job/fail` | 手動把卡住的任務標為失敗並釋放鎖 (`fail`)；不存在 404、已結束 400 | `Query: jobId: String` | `SpiderJobTO` |
 
 ### SpiderItemController
 
@@ -472,17 +482,19 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 ## 特殊端點與回應注意事項
 
 - `POST /api/spider/execute-pagination` 的 `spiderPaginationId`、`force`、`groupId` 均放在 Query，`force` 預設為 `false`；`groupId` 省略時執行全部參數組。
+- `execute-pagination`、`dataset/refresh`、`dataset/name-list/refresh`、`dataset/group/refresh`、`group-dataset/refresh` 送出背景任務後立即回傳 `SpiderJobTO`，不等待執行完成；與進行中任務的鎖衝突時回傳 409，目標不存在時回傳 404。`dataset/quick-refresh` 在其 Dataset 或群組被鎖住時回傳 409。詳見 [爬蟲背景任務](spider-job.md)。
 - `POST /api/spider/preview-extraction-with-file` 使用 `multipart/form-data`，包含二進位 `file` 與 JSON `setting`（`SpiderItemTO`，此 part 使用 `application/json`）。
 - `POST /api/api-config/singalCallApi` 保留現有拼字；本文為 `{"apiId":"example","json":{"id":"123"}}`。`json` 提供儲存設定的模板代入資料；詳見 [API request 設定](api-request-config.md)。
 - `POST /api/api-config/delete` 仍以 JSON Body 傳入設定物件；並非 DELETE 或 Query 參數。
 - `GET /api/dataset/refresh`、`GET /api/group-dataset/refresh`與 `GET /api/disk/refresh` 具有更新行為；請依實際用途呼叫。
+- 有爬蟲背景任務進行中時，`POST /api/setting/changeDatabase`、改變 `current_dynamic_database` 值的 `/api/setting/update`（`/update/all`）與 `POST /api/sys/refresh-dynamic-datasource` 回傳 409。
 - 檔案移動、開啟目錄與瀏覽器視窗操作發生在後端電腦。`/api/file/delete` 嘗試移至垃圾桶；非本地 UNC 路徑會被拒絕。
 - `POST /api/local-scheduled-task/run` 不等待執行完成；任務不存在回傳 404，執行中回傳 409。排程設定、時區或任務參數不合法時，`update` 與 `schedule/preview` 回傳 400。手動執行對停用中的任務也有效。
 - `GET /api/proxy-image` 成功回傳圖片位元組，Content-Type 為 `image/jpeg`，快取一天；失敗回傳 HTTP 400。
 - `GET /api/sys/is-alive` 成功為 HTTP 200；資料庫不可用為 503。`POST /api/sys/refresh-dynamic-datasource` 失敗為 500。
 - `LsbException` 由全域處理器依例外中的狀態碼回傳文字訊息；其他錯誤未在此宣告為固定格式。
-- 請求被網站的驗證頁擋下時回傳 HTTP 428 與 JSON `{type, host, url, message}`，`type` 為 `CHALLENGE_REQUIRED`。所有爬蟲遇到時都立即停止並寫入通知；Dataset 刷新的多筆爬蟲不回傳 428，而是保存已完成的部分；詳見 [Host 憑證與驗證通知](host-credential.md)。
-- `GET /api/notification/stream` 為 `text/event-stream`，新增或更新通知時送出名稱為 `notification` 的事件。
+- 請求被網站的驗證頁擋下時回傳 HTTP 428 與 JSON `{type, host, url, message}`，`type` 為 `CHALLENGE_REQUIRED`。所有爬蟲遇到時都立即停止並寫入通知；Dataset 刷新的多筆爬蟲不回傳 428，而是保存已完成的部分；分頁爬蟲在背景執行，改為任務 `FAILED`；詳見 [Host 憑證與驗證通知](host-credential.md)。
+- `GET /api/notification/stream` 為 `text/event-stream`，新增或更新通知時送出名稱為 `notification` 的事件；爬蟲背景任務送出、開始、結束時送出名稱為 `spider-job` 的事件，內容為目前所有進行中任務的完整清單。
 
 ## 呼叫範例
 
@@ -535,6 +547,7 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/list-project-backend/
 - [SingalCallApiReqTO](../src/main/java/com/lsb/listProjectBackend/domain/connection/SingalCallApiReqTO.java)
 - [SpiderConfigTO](../src/main/java/com/lsb/listProjectBackend/domain/spider/SpiderConfigTO.java)
 - [SpiderItemTO](../src/main/java/com/lsb/listProjectBackend/domain/spider/SpiderItemTO.java)
+- [SpiderJobTO](../src/main/java/com/lsb/listProjectBackend/domain/spider/SpiderJobTO.java)
 - [SpiderMappingTO](../src/main/java/com/lsb/listProjectBackend/domain/spider/SpiderMappingTO.java)
 - [SpiderPaginationDataTO](../src/main/java/com/lsb/listProjectBackend/domain/spider/SpiderPaginationDataTO.java)
 - [SpiderPaginationTO](../src/main/java/com/lsb/listProjectBackend/domain/spider/SpiderPaginationTO.java)

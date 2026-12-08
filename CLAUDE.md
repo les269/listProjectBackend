@@ -41,6 +41,7 @@ Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spi
 
 - Mappers: `@Mapper(config = SpringAndIgnoreUnmappedMapperConfig.class)`. Keep all entity↔TO mapping in MapStruct.
 - Repositories may only be called from the Service layer (`*ServiceImpl`). Controllers, mappers, config, utils, and other non-service classes must not inject or call repositories directly; go through a Service instead.
+- Controller 以注入自己 feature 的 Service 為主；跨 feature 的協調 service（目前只有 `SpiderJobLaunchService`，負責把耗時動作包成背景任務並決定鎖）可以額外注入。`SpiderJobService.runWhenIdle` 這類協調邏輯放在 Service，不要寫在 Controller。
 - Repositories use `nativeQuery = true` `@Query` methods. JSON columns use `@JdbcTypeCode(SqlTypes.JSON)`. Enums are stored with `@Enumerated(EnumType.STRING)` and defined in `utils/Global.java`, which also holds shared constants.
 - Controllers: `@CrossOrigin("*") @RestController @RequestMapping("api")`, with routes like `/api/foo-bar/all`, `/api/foo-bar?id=`, `POST /api/foo-bar/update`, `DELETE /api/foo-bar/delete?id=`, `/api/foo-bar/in-use?id=`.
 - Injection is by constructor only (`@RequiredArgsConstructor` + `private final`).
@@ -53,6 +54,7 @@ Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spi
 - `ExtractionRuleService` and `utils/ValuePipelineUtils` extract values with CSS selectors or JsonPath, then pass them through transform pipelines (replace-value maps, OpenCC Chinese conversion).
 - The pagination services (`SpiderPagination*`) handle multi-page flows.
 - Group datasets (`service/dataset`) feed spider results into datasets.
+- Long-running spider/dataset refreshes run as background jobs (`SpiderJobService`, table `spider_job` in the local DB) with lock keys; conflicts return 409, and switching the dynamic DB is blocked while jobs are active. See `docs/spider-job.md`.
 - See `docs/` for behavior contracts: `group-dataset-spider.md`, `spider-pagination.md`, `replace-value-map-pipeline.md`, `extract-objects.md`, `api-request-config.md`, `host-credential.md`.
 
 ## Mandatory rule: no DB access inside loops

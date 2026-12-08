@@ -12,6 +12,7 @@ import com.lsb.listProjectBackend.entity.dynamic.dataset.GroupDatasetData;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.GroupDatasetDataPK;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.GroupDatasetSpider;
 import com.lsb.listProjectBackend.domain.spider.SpiderReqTO;
+import com.lsb.listProjectBackend.service.spider.SpiderJobService;
 import com.lsb.listProjectBackend.service.spider.SpiderService;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.core.type.TypeReference;
@@ -52,6 +53,7 @@ public class DatasetServiceImpl implements DatasetService {
     private final GroupDatasetRepository groupDatasetRepository;
     private final GroupDatasetService groupDatasetService;
     private final SpiderService spiderService;
+    private final SpiderJobService spiderJobService;
     private final SpiderPaginationDataRepository spiderPaginationDataRepository;
     private final DatasetDataRepository datasetDataRepository;
     private final ImageService imageService;
@@ -67,6 +69,11 @@ public class DatasetServiceImpl implements DatasetService {
     @Override
     public List<DatasetTO> getDatasetListByGroup(String groupName) {
         return datasetMapper.toDomainList(datasetRepository.findByGroupName(groupName));
+    }
+
+    @Override
+    public List<String> getDatasetNameListByGroup(String groupName) {
+        return datasetRepository.findNameListByGroupName(groupName);
     }
 
     public void updateDataset(DatasetTO req) {
@@ -160,6 +167,9 @@ public class DatasetServiceImpl implements DatasetService {
             throw new IllegalArgumentException("spiderId is required");
         }
         var groupName = dataset.getConfig().getGroupName();
+        // 同步執行不佔鎖，但此 dataset 或其群組正在背景刷新時不可執行，避免互相覆蓋
+        spiderJobService.checkNotLocked(List.of(Global.SPIDER_JOB_LOCK_DATASET + dataset.getName(),
+                Global.SPIDER_JOB_LOCK_GROUP + groupName));
         var groupConfig = getGroupDatasetConfig(groupName);
         if (groupConfig == null || Utils.isBlank(groupConfig.getByKey())
                 || !groupConfig.getByKey().equals(byKey) || Utils.isBlank(primeKey)) {

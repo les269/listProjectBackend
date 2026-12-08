@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend;
 
+import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.dataset.DatasetQuickRefreshTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderReqTO;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.*;
@@ -8,6 +9,7 @@ import com.lsb.listProjectBackend.repository.dynamic.dataset.*;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationData;
 import com.lsb.listProjectBackend.repository.dynamic.spider.SpiderPaginationDataRepository;
 import com.lsb.listProjectBackend.service.dataset.*;
+import com.lsb.listProjectBackend.service.spider.SpiderJobService;
 import com.lsb.listProjectBackend.service.spider.SpiderService;
 import com.lsb.listProjectBackend.service.file.ImageService;
 import com.lsb.listProjectBackend.utils.Global;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 
 import java.util.*;
 
@@ -35,8 +38,9 @@ class GroupDatasetSpiderRefreshTest {
     private final GroupDatasetDataMapper copies = mock(GroupDatasetDataMapper.class);
     private final ImageService images = mock(ImageService.class);
     private final SpiderPaginationDataRepository paginationRows = mock(SpiderPaginationDataRepository.class);
+    private final SpiderJobService spiderJobService = mock(SpiderJobService.class);
     private final DatasetServiceImpl service = new DatasetServiceImpl(datasets, rows, groups, groupService,
-            spiders, paginationRows, datasetRows, images, null, null, copies);
+            spiders, spiderJobService, paginationRows, datasetRows, images, null, null, copies);
     private final GroupDatasetConfig config = new GroupDatasetConfig();
 
     @BeforeEach
@@ -251,6 +255,18 @@ class GroupDatasetSpiderRefreshTest {
         assertEquals("Updated", result.get("title"));
         verify(spiders).executeByUrl("detail", "https://example.test/one");
         verify(rows).save(any(GroupDatasetData.class));
+    }
+
+    @Test
+    void quickRefreshIsRejectedWhileDatasetOrGroupIsLocked() throws Exception {
+        doThrow(new LsbException("已有進行中的爬蟲任務", HttpStatus.CONFLICT)).when(spiderJobService)
+                .checkNotLocked(List.of("DATASET:dataset", "GROUP:group"));
+
+        var error = assertThrows(LsbException.class, () -> service.quickRefresh(params("one")));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        verify(spiders, never()).executeByPrimeKeyList(any(), any());
+        verify(rows, never()).save(any(GroupDatasetData.class));
     }
 
     @Test

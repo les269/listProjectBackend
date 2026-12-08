@@ -11,6 +11,8 @@ public interface DatasetService {
     List<DatasetTO> getAllDataset();
     /** 取得群組內的所有 Dataset，依名稱排序。 */
     List<DatasetTO> getDatasetListByGroup(String groupName);
+    /** 取得群組內所有 Dataset 的名稱，依名稱排序。 */
+    List<String> getDatasetNameListByGroup(String groupName);
     void updateDataset(DatasetTO req);
     void deleteDataset(String name);
     DatasetTO getDataset(String name);

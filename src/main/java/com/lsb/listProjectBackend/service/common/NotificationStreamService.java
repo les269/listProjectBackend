@@ -1,6 +1,7 @@
 package com.lsb.listProjectBackend.service.common;
 
 import com.lsb.listProjectBackend.domain.common.NotificationTO;
+import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,11 @@ public class NotificationStreamService {
         if (!notifications.isEmpty()) {
             send(SseEmitter.event().name("notification").data(notifications));
         }
+    }
+
+    /** 推送事件名稱為 spider-job，內容為目前所有進行中（QUEUED / RUNNING）的爬蟲任務完整清單，空清單也會推送。 */
+    public void publishSpiderJobs(List<SpiderJobTO> activeJobs) {
+        send(SseEmitter.event().name("spider-job").data(activeJobs));
     }
 
     private void send(SseEmitter.SseEventBuilder event) {

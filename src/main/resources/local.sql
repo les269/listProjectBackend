@@ -78,3 +78,22 @@ CREATE TABLE IF NOT EXISTS local_scheduled_task_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_local_scheduled_task_log_task ON local_scheduled_task_log(task_id, log_id);
+
+-- 爬蟲背景任務：防止相同動作重複執行，並提供前端顯示執行中的項目
+CREATE TABLE IF NOT EXISTS spider_job (
+    job_id TEXT PRIMARY KEY,
+    job_type TEXT NOT NULL, -- PAGINATION / DATASET / DATASET_GROUP / GROUP_DATASET
+    description TEXT, -- 顯示用的任務說明，例如「分頁爬蟲 xxx」
+    lock_keys TEXT NOT NULL, -- JSON 陣列，例如 ["DATASET:a"]，與進行中任務的鎖有交集時不可送出
+    database_key TEXT, -- 送出時選定的 dynamic DB
+    instance_key TEXT NOT NULL, -- 執行任務的程序（server.port），重啟時只清理自己殘留的任務
+    params TEXT, -- 任務參數 JSON
+    status TEXT NOT NULL, -- QUEUED / RUNNING / SUCCESS / FAILED
+    message TEXT,
+    create_time DATETIME NOT NULL,
+    start_time DATETIME,
+    end_time DATETIME,
+    heartbeat_time DATETIME -- 執行中的程序定期更新，太久沒更新代表程序已終止，任務視為失敗並釋放鎖
+);
+
+CREATE INDEX IF NOT EXISTS idx_spider_job_status ON spider_job(status);

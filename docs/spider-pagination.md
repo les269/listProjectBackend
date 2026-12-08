@@ -6,7 +6,8 @@
 POST /api/spider/execute-pagination?spiderPaginationId=anime&force=false
 ```
 
-回傳本次成功寫入的 `SpiderPaginationDataTO` 列表；跳過更新的資料不包含在回傳值。
+API 送出背景任務後立即回傳 `SpiderJobTO`，任務結束時 `message` 為本次成功寫入的筆數（跳過更新的資料不計入），資料請另以 `/api/spider-pagination-data` 查詢。
+同一個 `spiderPaginationId` 已有進行中的任務時（不論 groupId）回傳 409。詳見 [爬蟲背景任務](spider-job.md)。
 
 抓取期間不寫入資料庫，所有參數組執行完後才一次批次儲存。
 中途失敗時，會先儲存已抓到的資料再拋出錯誤；失敗那一組已抓到的部分不會寫入 `lastSuccessTime`，下次執行會重抓，該組的舊資料也不會被刪除。

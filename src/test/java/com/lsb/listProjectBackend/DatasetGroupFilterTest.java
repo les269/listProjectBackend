@@ -100,7 +100,7 @@ class DatasetGroupFilterTest {
         private final DatasetDataRepository datasetRows = mock(DatasetDataRepository.class);
         private final GroupDatasetService groupService = mock(GroupDatasetService.class);
         private final DatasetServiceImpl service = new DatasetServiceImpl(datasets, rows, groups, groupService,
-                null, null, datasetRows, null, null, null, null);
+                null, null, null, datasetRows, null, null, null, null);
         private final GroupDatasetConfig groupConfig = new GroupDatasetConfig();
         private final List<GroupDatasetData> groupRows = List.of(
                 row("a", Map.of("id", "a", "year", "2024", "title", "A")),
@@ -185,7 +185,7 @@ class DatasetGroupFilterTest {
         private final DatasetRepository datasets = mock(DatasetRepository.class);
         private final DatasetMapper datasetMapper = mock(DatasetMapper.class);
         private final DatasetServiceImpl service = new DatasetServiceImpl(datasets, null, null, null,
-                null, null, null, null, datasetMapper, null, null);
+                null, null, null, null, null, datasetMapper, null, null);
 
         @Test
         void getQueriesDatasetsByGroup() {

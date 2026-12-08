@@ -56,7 +56,7 @@ host 必須與請求網址的 host 完全相同，`www.example.com` 與 `example
 | --- | --- |
 | 單筆爬蟲（`/api/spider/use-url`、`/api/spider/use-prime-key`、Dataset 快速刷新） | 回傳 HTTP 428 |
 | 多筆爬蟲（Dataset 刷新的 `executeBatch`） | 不拋錯，回傳被擋之前已完成的結果。Dataset 只把這些結果存進 `group_dataset_data`，不重建 `dataset_data`；下次刷新只爬尚未取得的目標，等全部完成才重建 |
-| 分頁爬蟲（`execute-pagination`） | 先保存已抓到的資料，再回傳 428 |
+| 分頁爬蟲（`execute-pagination`） | 先保存已抓到的資料；在背景執行，任務以 `FAILED` 結束（見 [爬蟲背景任務](spider-job.md)） |
 
 被擋的那一筆（包含多步驟中已完成的前幾步）不保存，下次重新爬。通知寫入失敗只記錄 log，不影響上述流程。
 

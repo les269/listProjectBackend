@@ -1,7 +1,9 @@
 package com.lsb.listProjectBackend.controller.dataset;
 
 import com.lsb.listProjectBackend.domain.dataset.GroupDatasetTO;
+import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
 import com.lsb.listProjectBackend.service.dataset.GroupDatasetService;
+import com.lsb.listProjectBackend.service.spider.SpiderJobLaunchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,6 +15,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class GroupDatasetController {
     private final GroupDatasetService groupDatasetService;
+    private final SpiderJobLaunchService spiderJobLaunchService;
 
     @GetMapping("/get")
     GroupDatasetTO getGroupDataset(@RequestParam("groupName") String groupName) {
@@ -39,8 +42,9 @@ public class GroupDatasetController {
     void deleteGroupDataset(@RequestParam("groupName") String groupName) {
         groupDatasetService.deleteGroupDataset(groupName);
     }
+    /** 送出背景任務後立即回傳；會鎖住群組與所有綁定此群組的 dataset。 */
     @GetMapping("/refresh")
-    void refreshGroupDataset(@RequestParam("groupName") String groupName) {
-        groupDatasetService.refreshGroupDataset(groupName);
+    SpiderJobTO refreshGroupDataset(@RequestParam("groupName") String groupName) {
+        return spiderJobLaunchService.launchGroupDatasetRefresh(groupName);
     }
 }

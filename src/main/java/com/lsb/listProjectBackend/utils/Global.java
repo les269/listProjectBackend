@@ -268,7 +268,21 @@ public class Global {
 
     /** 通知類型。 */
     public enum NotificationType {
-        CHALLENGE_REQUIRED // 請求被網站的驗證頁擋下，需更新 host 憑證
+        CHALLENGE_REQUIRED, // 請求被網站的驗證頁擋下，需更新 host 憑證
+        SPIDER_JOB_FINISHED // 爬蟲背景任務執行結束（成功或失敗）
+    }
+
+    /** 爬蟲背景任務類型（存於 local DB 的 spider_job）。 */
+    public enum SpiderJobType {
+        PAGINATION, // 分頁爬蟲
+        DATASET, // 刷新單一 dataset
+        DATASET_GROUP, // 刷新群組內所有 all 類型的 dataset
+        GROUP_DATASET // 刷新群組資料
+    }
+
+    /** 爬蟲背景任務狀態。 */
+    public enum SpiderJobStatus {
+        QUEUED, RUNNING, SUCCESS, FAILED
     }
 
     /** 通知嚴重程度。 */
@@ -285,4 +299,16 @@ public class Global {
     public static final String SQLITE_BACKUP_TARGET_CURRENT = "CURRENT";
     /** 每個本機排程任務保留的執行紀錄筆數。 */
     public static final int LOCAL_SCHEDULED_TASK_LOG_KEEP = 100;
+    /** 已結束的爬蟲背景任務保留天數。 */
+    public static final int SPIDER_JOB_KEEP_DAYS = 7;
+    /** 同時執行的爬蟲背景任務數量，超過的排隊等待。 */
+    public static final int SPIDER_JOB_POOL_SIZE = 2;
+    /** 執行中的程序更新爬蟲任務 heartbeat_time 的間隔秒數。 */
+    public static final int SPIDER_JOB_HEARTBEAT_SECONDS = 30;
+    /** 爬蟲任務超過此秒數沒有心跳，視為程序已終止：標為 FAILED 並釋放鎖。 */
+    public static final int SPIDER_JOB_STALE_SECONDS = 120;
+    /** 爬蟲背景任務的鎖前綴，後面接 spiderPaginationId / datasetName / groupName。 */
+    public static final String SPIDER_JOB_LOCK_PAGINATION = "PAGINATION:";
+    public static final String SPIDER_JOB_LOCK_DATASET = "DATASET:";
+    public static final String SPIDER_JOB_LOCK_GROUP = "GROUP:";
 }

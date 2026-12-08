@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.lsb.listProjectBackend.config.datasource.DynamicDataSourceRefresher;
+import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.service.common.SettingService;
 
 @CrossOrigin("*")
 @RestController
@@ -18,7 +19,7 @@ import com.lsb.listProjectBackend.config.datasource.DynamicDataSourceRefresher;
 @RequiredArgsConstructor
 public class SysController {
     private final JdbcTemplate jdbcTemplate;
-    private final DynamicDataSourceRefresher dynamicDataSourceRefresher;
+    private final SettingService settingService;
 
     /**
      * 檢查 local DB（local.sqlite）是否存活。
@@ -37,12 +38,15 @@ public class SysController {
     /**
      * 依 local DB 的 {@code database_config} 重新註冊 dynamic 資料庫 targets。
      * {@code database_config} 變動後可呼叫此 API 進行 refresh。
+     * 有爬蟲任務進行中時回傳 409，避免重建連線中斷正在執行的任務。
      */
     @PostMapping("/refresh-dynamic-datasource")
     public ResponseEntity<String> refreshDynamicDatasource() {
         try {
-            dynamicDataSourceRefresher.refresh();
+            settingService.refreshDynamicDataSource();
             return new ResponseEntity<>("Dynamic datasource refreshed", HttpStatus.OK);
+        } catch (LsbException e) {
+            throw e;
         } catch (Exception e) {
             return new ResponseEntity<>("Refresh failed: " + e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR);
         }
