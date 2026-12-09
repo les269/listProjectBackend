@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.schedule;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.schedule.LocalScheduledTaskLogTO;
 import com.lsb.listProjectBackend.domain.schedule.LocalScheduledTaskTO;
@@ -17,7 +18,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,7 +67,7 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
     @Override
     public List<LocalScheduledTaskTO> getByTarget(Global.LocalScheduledTaskType taskType, String targetId) {
         if (taskType == null) {
-            throw new LsbException("taskType 不可為空");
+            throw new LsbException(ErrorCode.SCHEDULED_TASK_TYPE_REQUIRED);
         }
         String normalizedTargetId = targetId == null ? "" : targetId.trim();
         return withNextRunTime(mapper.toDomainList(
@@ -77,11 +77,11 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
     @Override
     public LocalScheduledTaskTO update(LocalScheduledTaskTO to) {
         if (to == null || to.taskType() == null) {
-            throw new LsbException("taskType 不可為空");
+            throw new LsbException(ErrorCode.SCHEDULED_TASK_TYPE_REQUIRED);
         }
         LocalScheduleCalculator.validate(to.scheduleType(), to.intervalValue(), to.intervalUnit());
         LocalScheduledTaskHandler handler = runner.findHandler(to.taskType())
-                .orElseThrow(() -> new LsbException("不支援的排程類型: " + to.taskType()));
+                .orElseThrow(() -> new LsbException(ErrorCode.SCHEDULED_TASK_TYPE_UNSUPPORTED, "taskType", to.taskType()));
         handler.validate(to);
 
         Optional<LocalScheduledTask> existing = Utils.isBlank(to.taskId())
@@ -118,10 +118,10 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
     @Override
     public void run(String taskId) {
         if (Utils.isBlank(taskId) || !taskRepository.existsById(taskId)) {
-            throw new LsbException("找不到排程任務: " + taskId, HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SCHEDULED_TASK_NOT_FOUND, "taskId", taskId);
         }
         if (runner.isRunning(taskId)) {
-            throw new LsbException("排程任務執行中，請稍後再試", HttpStatus.CONFLICT);
+            throw new LsbException(ErrorCode.SCHEDULED_TASK_RUNNING, "taskId", taskId);
         }
         manager.runAsync(() -> execute(taskId, Global.ScheduledTaskTriggerType.MANUAL));
     }
@@ -135,7 +135,7 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
     @Override
     public LocalSchedulePreviewTO previewSchedule(LocalSchedulePreviewReqTO req) {
         if (req == null) {
-            throw new LsbException("排程設定不可為空");
+            throw new LsbException(ErrorCode.SCHEDULE_SETTING_REQUIRED);
         }
         int count = req.count() == null || req.count() < 1 ? DEFAULT_PREVIEW_COUNT
                 : Math.min(req.count(), MAX_PREVIEW_COUNT);

@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.schedule;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.schedule.LocalScheduledTaskTO;
 import com.lsb.listProjectBackend.domain.schedule.LocalSchedulePreviewReqTO;
@@ -157,9 +158,12 @@ class LocalScheduledTaskServiceTest {
         when(runner.isRunning("t1")).thenReturn(true);
         LsbException conflict = assertThrows(LsbException.class, () -> service.run("t1"));
         assertEquals(HttpStatus.CONFLICT, conflict.getStatus());
+        assertEquals(ErrorCode.SCHEDULED_TASK_RUNNING, conflict.getErrorCode());
 
         LsbException missing = assertThrows(LsbException.class, () -> service.run("none"));
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatus());
+        assertEquals(ErrorCode.SCHEDULED_TASK_NOT_FOUND, missing.getErrorCode());
+        assertEquals("none", missing.getArgs().get("taskId"));
         verify(manager, never()).runAsync(any());
     }
 

@@ -4,6 +4,7 @@ import com.lsb.listProjectBackend.aop.UseDynamic;
 import com.lsb.listProjectBackend.domain.common.HostCredentialTO;
 import com.lsb.listProjectBackend.domain.common.HostCredentialTestReqTO;
 import com.lsb.listProjectBackend.domain.common.HostCredentialTestResultTO;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.mapper.common.HostCredentialMapper;
 import com.lsb.listProjectBackend.repository.dynamic.common.HostCredentialRepository;
@@ -48,7 +49,7 @@ public class HostCredentialServiceImpl implements HostCredentialService {
     @Override
     public void update(HostCredentialTO req) {
         if (req == null || Utils.isBlank(req.host())) {
-            throw new LsbException("host 不可為空");
+            throw new LsbException(ErrorCode.HOST_REQUIRED);
         }
         hostCredentialRepository.save(hostCredentialMapper.toEntity(new HostCredentialTO(
                 req.host().trim().toLowerCase(Locale.ROOT),
@@ -67,7 +68,7 @@ public class HostCredentialServiceImpl implements HostCredentialService {
     @Override
     public HostCredentialTestResultTO test(HostCredentialTestReqTO req) {
         if (req == null || Utils.getHost(req.url()) == null) {
-            throw new LsbException("url 格式錯誤");
+            throw new LsbException(ErrorCode.URL_INVALID, "url", req == null ? null : req.url());
         }
         return spiderExecutionService.testRequest(req.url(), req.headers(), req.cookies());
     }

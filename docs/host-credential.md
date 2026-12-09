@@ -60,14 +60,17 @@ host 必須與請求網址的 host 完全相同，`www.example.com` 與 `example
 
 被擋的那一筆（包含多步驟中已完成的前幾步）不保存，下次重新爬。通知寫入失敗只記錄 log，不影響上述流程。
 
-428 的回應內容：
+428 的回應內容（`application/problem+json`，格式見 [API 參考](api-reference.md) 的錯誤回應）：
 
 ```json
 {
-  "type": "CHALLENGE_REQUIRED",
-  "host": "anidb.net",
-  "url": "https://anidb.net/anime/1",
-  "message": "anidb.net 需要驗證，請更新該 host 的憑證"
+  "type": "about:blank",
+  "title": "Precondition Required",
+  "status": 428,
+  "detail": "anidb.net 需要驗證，請更新該 host 的憑證",
+  "instance": "/list-project-backend/api/spider/use-url",
+  "code": "CHALLENGE_REQUIRED",
+  "args": { "host": "anidb.net", "url": "https://anidb.net/anime/1" }
 }
 ```
 

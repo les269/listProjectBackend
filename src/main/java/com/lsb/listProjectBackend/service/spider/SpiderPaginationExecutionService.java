@@ -3,6 +3,7 @@ package com.lsb.listProjectBackend.service.spider;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.lsb.listProjectBackend.aop.UseDynamic;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.spider.ChallengeRequiredException;
 import com.lsb.listProjectBackend.domain.spider.ExecutionContext;
@@ -19,7 +20,6 @@ import com.lsb.listProjectBackend.utils.JsonUtils;
 import com.lsb.listProjectBackend.utils.Utils;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -71,7 +71,7 @@ public class SpiderPaginationExecutionService {
                     .filter(params -> targetGroupId.equals(JsonUtils.replaceValueByJsonPath(template, params)))
                     .toList();
             if (combinations.isEmpty()) {
-                throw new LsbException("Parameter combinations changed, groupId no longer generated: " + targetGroupId);
+                throw new LsbException(ErrorCode.SPIDER_PAGINATION_GROUP_NOT_GENERATED, "groupId", targetGroupId);
             }
             records = dataService.getBySpiderPaginationIdAndGroupId(spiderPaginationId, targetGroupId);
         }
@@ -134,7 +134,7 @@ public class SpiderPaginationExecutionService {
     private ExecutionContext createExecutionContext(String spiderPaginationId, boolean force) {
         SpiderPaginationTO pagination = paginationService.getById(spiderPaginationId);
         if (pagination == null) {
-            throw new LsbException("Pagination config not found: " + spiderPaginationId, HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SPIDER_PAGINATION_NOT_FOUND, "spiderPaginationId", spiderPaginationId);
         }
         SpiderPaginationConfig config = pagination.paginationConfig();
         validate(config);
@@ -170,14 +170,15 @@ public class SpiderPaginationExecutionService {
         pending.put(groupId, saved);
         while (Utils.isNotBlank(url)) {
             if (!visited.add(url)) {
-                throw new LsbException("Repeated pagination URL in group " + groupId + ": " + url);
+                throw new LsbException(ErrorCode.SPIDER_PAGINATION_REPEATED_URL, Map.of("groupId", groupId, "url", url));
             }
             DocumentContext result = fetchPage(context, url);
             // 直接使用擷取到的下一頁網址；沒有值或空列表時結束翻頁，單元素列表取該元素。
             Object next = JsonUtils.getValueOrNull(result, nextPageUrlKey);
             if (next instanceof List<?> list) {
                 if (list.size() > 1) {
-                    throw new LsbException("Multiple next page URLs at " + nextPageUrlKey + " for " + url);
+                    throw new LsbException(ErrorCode.SPIDER_PAGINATION_MULTIPLE_NEXT_URL,
+                            Map.of("nextPageUrlKey", nextPageUrlKey, "url", url));
                 }
                 next = list.isEmpty() ? null : list.getFirst();
             }
@@ -227,8 +228,12 @@ public class SpiderPaginationExecutionService {
         for (Object item : items) {
             String dataId = readItemId(item, config.getItemIdPath());
             if (Utils.isBlank(dataId)) {
-                throw new LsbException("Missing dataId at " + config.getItemIdPath() + " in " + config.getItemRuleKey()
-                        + " for " + url);
+                // itemIdPath 非必填，可能為 null，Map.of 不接受
+                Map<String, Object> args = new LinkedHashMap<>();
+                args.put("itemIdPath", config.getItemIdPath());
+                args.put("itemRuleKey", config.getItemRuleKey());
+                args.put("url", url);
+                throw new LsbException(ErrorCode.SPIDER_PAGINATION_MISSING_DATA_ID, args);
             }
             Map<String, Object> data = new LinkedHashMap<>();
             if (item instanceof Map<?, ?> map) {
@@ -258,12 +263,11 @@ public class SpiderPaginationExecutionService {
     private void validate(SpiderPaginationConfig config) {
         if (Utils.isNull(config, config.getExtractionRuleMode(), config.getExtractionRuleList())
                 || Utils.isBlank(config.getGroupIdTemplate(), config.getStartUrl(), config.getItemRuleKey())) {
-            throw new LsbException(
-                    "Pagination requires groupIdTemplate, startUrl, itemRuleKey, mode and extraction rules");
+            throw new LsbException(ErrorCode.SPIDER_PAGINATION_CONFIG_INCOMPLETE);
         }
         String ruleKey = config.getItemRuleKey();
         if (config.getExtractionRuleList().stream().noneMatch(rule -> ruleKey.equals(rule.getKey()))) {
-            throw new LsbException("itemRuleKey not found in extraction rules: " + ruleKey);
+            throw new LsbException(ErrorCode.SPIDER_PAGINATION_ITEM_RULE_NOT_FOUND, "itemRuleKey", ruleKey);
         }
     }
 }

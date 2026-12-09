@@ -2,6 +2,7 @@ package com.lsb.listProjectBackend.service.search;
 
 import com.lsb.listProjectBackend.aop.UseDynamic;
 import com.lsb.listProjectBackend.aop.UseDynamicTx;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemTO;
@@ -13,7 +14,6 @@ import com.lsb.listProjectBackend.mapper.search.SearchBookmarkMapper;
 import com.lsb.listProjectBackend.repository.dynamic.search.SearchBookmarkRepository;
 import com.lsb.listProjectBackend.repository.dynamic.search.SearchBookmarkItemRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -41,13 +41,13 @@ public class SearchBookmarkServiceImpl implements SearchBookmarkService {
     public SearchBookmarkTO getById(String id) {
         requireId(id);
         return mapper.toDomain(bookmarkRepository.findById(id)
-                .orElseThrow(() -> new LsbException("Search bookmark not found", HttpStatus.NOT_FOUND)));
+                .orElseThrow(() -> new LsbException(ErrorCode.SEARCH_BOOKMARK_NOT_FOUND, "id", id)));
     }
 
     @Override
     public SearchBookmarkTO update(SearchBookmarkTO request) {
         if (request == null || !StringUtils.hasText(request.name())) {
-            throw new LsbException("Search bookmark name is required");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_NAME_REQUIRED);
         }
         requireId(request.id());
         SearchBookmark entity = bookmarkRepository.findById(request.id()).orElseGet(() -> {
@@ -83,11 +83,11 @@ public class SearchBookmarkServiceImpl implements SearchBookmarkService {
     @Override
     public SearchBookmarkItemTO updateItem(SearchBookmarkItemTO request) {
         if (request == null || request.value() == null) {
-            throw new LsbException("Search bookmark value is required");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_VALUE_REQUIRED);
         }
         requireId(request.id());
         if (!bookmarkRepository.existsById(request.id())) {
-            throw new LsbException("Search bookmark not found", HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_NOT_FOUND, "id", request.id());
         }
         SearchBookmarkItemPK key = new SearchBookmarkItemPK(request.id(), request.value());
         var existing = itemRepository.findById(key);
@@ -110,7 +110,7 @@ public class SearchBookmarkServiceImpl implements SearchBookmarkService {
     public void deleteItemById(String id, String value) {
         requireId(id);
         if (value == null) {
-            throw new LsbException("Search bookmark value is required");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_VALUE_REQUIRED);
         }
         itemRepository.deleteById(new SearchBookmarkItemPK(id, value));
         itemRepository.flush();
@@ -120,24 +120,24 @@ public class SearchBookmarkServiceImpl implements SearchBookmarkService {
     @Override
     public List<SearchBookmarkItemTO> updateItemOrder(SearchBookmarkOrderTO request) {
         if (request == null) {
-            throw new LsbException("Search bookmark order is required");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_ORDER_REQUIRED);
         }
         requireId(request.id());
         if (request.values() == null) {
-            throw new LsbException("Search bookmark values are required");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_ORDER_REQUIRED);
         }
         var values = new HashSet<>(request.values());
         if (values.contains(null) || values.size() != request.values().size()) {
-            throw new LsbException("Search bookmark values must be non-null and unique");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_ORDER_DUPLICATED);
         }
         if (!bookmarkRepository.existsById(request.id())) {
-            throw new LsbException("Search bookmark not found", HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_NOT_FOUND, "id", request.id());
         }
         List<SearchBookmarkItem> items = itemRepository.findAllById(request.id());
         var itemsByValue = items.stream()
                 .collect(Collectors.toMap(item -> item.getValue(), item -> item));
         if (!itemsByValue.keySet().equals(values)) {
-            throw new LsbException("All bookmark values must be provided exactly once");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_ORDER_MISMATCH);
         }
         List<SearchBookmarkItem> ordered = request.values().stream().map(itemsByValue::get).toList();
         saveItemOrder(ordered);
@@ -168,7 +168,7 @@ public class SearchBookmarkServiceImpl implements SearchBookmarkService {
 
     private void requireId(String id) {
         if (!StringUtils.hasText(id)) {
-            throw new LsbException("Search bookmark ID is required");
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_ID_REQUIRED);
         }
     }
 }

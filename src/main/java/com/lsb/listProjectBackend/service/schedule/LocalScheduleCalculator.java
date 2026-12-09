@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.schedule;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.utils.Global;
 
@@ -67,19 +68,19 @@ public final class LocalScheduleCalculator {
     /** 驗證排程設定，不合法時拋出 LsbException。 */
     public static void validate(Global.ScheduleType scheduleType, Long intervalValue, Global.TimeUnit intervalUnit) {
         if (scheduleType == null) {
-            throw new LsbException("scheduleType 不可為空");
+            throw new LsbException(ErrorCode.SCHEDULE_TYPE_REQUIRED);
         }
         switch (scheduleType) {
             case NONE -> {
             }
             case ONCE -> {
                 if (intervalValue == null || intervalValue < 0 || intervalUnit == null) {
-                    throw new LsbException("ONCE 需要 intervalValue（至少 0）與 intervalUnit");
+                    throw new LsbException(ErrorCode.SCHEDULE_ONCE_INVALID);
                 }
             }
             case INTERVAL -> {
                 if (intervalValue == null || intervalValue < 1 || intervalUnit == null) {
-                    throw new LsbException("INTERVAL 需要 intervalValue（至少 1）與 intervalUnit");
+                    throw new LsbException(ErrorCode.SCHEDULE_INTERVAL_INVALID);
                 }
             }
         }

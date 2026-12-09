@@ -3,6 +3,7 @@ package com.lsb.listProjectBackend.service.spider;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.lsb.listProjectBackend.aop.UseDynamic;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.spider.SpiderConfigTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderItemTO;
@@ -54,12 +55,12 @@ public class SpiderServiceImpl implements SpiderService {
         }
         SpiderConfigTO config = spiderConfigService.getById(spiderId);
         if (config == null) {
-            throw new LsbException("該爬蟲配置不存在: " + spiderId, org.springframework.http.HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SPIDER_NOT_FOUND, "spiderId", spiderId);
         }
         // URL-only 爬蟲不接受主鍵：在讀取任何設定或送出請求前就先整批檢查
         if (Boolean.TRUE.equals(config.isUrlBased())
                 && requests.stream().anyMatch(request -> Utils.isBlank(request.url()))) {
-            throw new LsbException("該爬蟲是無法使用主鍵進行爬蟲的: " + spiderId);
+            throw new LsbException(ErrorCode.SPIDER_PRIME_KEY_NOT_SUPPORTED, "spiderId", spiderId);
         }
         List<SpiderItemTO> items = spiderItemService.getBySpiderId(spiderId);
         var itemIds = items.stream().map(SpiderItemTO::spiderItemId).distinct().toList();
@@ -111,7 +112,7 @@ public class SpiderServiceImpl implements SpiderService {
     public String executeByUrl(String spiderId, String url) throws Exception {
         SpiderConfigTO config = spiderConfigService.getById(spiderId);
         if (config == null) {
-            throw new LsbException("該爬蟲配置不存在: " + spiderId, org.springframework.http.HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SPIDER_NOT_FOUND, "spiderId", spiderId);
         }
         List<SpiderItemTO> itemList = spiderItemService.getBySpiderId(spiderId);
 
@@ -122,10 +123,10 @@ public class SpiderServiceImpl implements SpiderService {
     public String executeByPrimeKeyList(String spiderId, List<String> primeKeyList) throws Exception {
         SpiderConfigTO config = spiderConfigService.getById(spiderId);
         if (config == null) {
-            throw new LsbException("該爬蟲配置不存在: " + spiderId, org.springframework.http.HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SPIDER_NOT_FOUND, "spiderId", spiderId);
         }
         if (Boolean.TRUE.equals(config.isUrlBased())) {
-            throw new LsbException("該爬蟲是無法使用主鍵進行爬蟲的: " + spiderId);
+            throw new LsbException(ErrorCode.SPIDER_PRIME_KEY_NOT_SUPPORTED, "spiderId", spiderId);
         }
         List<SpiderItemTO> itemList = spiderItemService.getBySpiderId(spiderId);
 
@@ -156,7 +157,7 @@ public class SpiderServiceImpl implements SpiderService {
             case JSON_PATH ->
                 spiderExecutionService.useJsonPath(setting.getTestData().getJson(), cookies, headers,
                         setting.getExtractionRuleList(), result, List.of(), replaceValueMaps);
-            default -> throw new LsbException("未知的抽取模式: " + mode);
+            default -> throw new LsbException(ErrorCode.EXTRACTION_MODE_UNSUPPORTED, "mode", mode);
         }
         return result.jsonString();
     }
@@ -174,7 +175,7 @@ public class SpiderServiceImpl implements SpiderService {
                 testData.setHtml(fileContentString);
             case JSON_PATH ->
                 testData.setJson(fileContentString);
-            default -> throw new LsbException("未知的抽取模式: " + mode);
+            default -> throw new LsbException(ErrorCode.EXTRACTION_MODE_UNSUPPORTED, "mode", mode);
         }
         return previewExtraction(setting);
     }

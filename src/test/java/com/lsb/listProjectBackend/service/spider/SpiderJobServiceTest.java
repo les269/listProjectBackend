@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.spider;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.common.NotificationCreateTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobRequest;
@@ -189,6 +190,8 @@ class SpiderJobServiceTest {
                 request("DATASET:c", () -> "c"), request("DATASET:b", () -> "b"))));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        assertEquals(ErrorCode.SPIDER_JOB_CONFLICT, error.getErrorCode());
+        assertEquals(List.of("刷新群組 g"), error.getArgs().get("jobs"));
         assertTrue(error.getMessage().contains("刷新群組 g"));
         verify(spiderJobRepository, never()).saveAll(anyList());
         assertTrue(pendingRuns.isEmpty());

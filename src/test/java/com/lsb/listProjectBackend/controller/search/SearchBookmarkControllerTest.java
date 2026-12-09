@@ -46,6 +46,27 @@ class SearchBookmarkControllerTest {
                         .content("""
                                 {"id":"b1","values":["first","first"]}
                                 """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("Invalid order"))
+                .andExpect(jsonPath("$.code").value("GENERIC"))
+                .andExpect(jsonPath("$.args.detail").value("Invalid order"));
+    }
+
+    @Test
+    void returnsInvalidArgumentForIllegalArgumentException() throws Exception {
+        when(service.updateItemOrder(any())).thenThrow(new IllegalArgumentException("Path not found: $.a"));
+        var mvc = MockMvcBuilders.standaloneSetup(new SearchBookmarkController(service))
+                .setControllerAdvice(new GlobalDefaultExceptionHandler()).build();
+        mvc.perform(put("/api/search-bookmark/item/order").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":"b1","values":["first"]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"))
+                .andExpect(jsonPath("$.detail").value("參數錯誤: Path not found: $.a"))
+                .andExpect(jsonPath("$.args.detail").value("Path not found: $.a"));
     }
 }

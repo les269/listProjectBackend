@@ -2,6 +2,7 @@ package com.lsb.listProjectBackend.service.theme;
 
 import com.lsb.listProjectBackend.aop.UseDynamic;
 import com.lsb.listProjectBackend.domain.theme.CopyThemeItemReqTO;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.theme.ThemeItemMapTO;
 import com.lsb.listProjectBackend.domain.theme.ThemeItemTO;
@@ -36,17 +37,16 @@ public class ThemeItemServiceImpl implements ThemeItemService {
         if (req == null || req.type() == null
                 || !StringUtils.hasText(req.sourceItemId())
                 || !StringUtils.hasText(req.targetItemId())) {
-            throw new LsbException("sourceItemId、targetItemId、type 皆不可為空");
+            throw new LsbException(ErrorCode.THEME_ITEM_COPY_FIELDS_REQUIRED);
         }
 
         ThemeItemPK sourcePk = new ThemeItemPK(req.sourceItemId(), req.type());
         ThemeItem source = themeItemRepository.findById(sourcePk)
-                .orElseThrow(() -> new LsbException("找不到來源 ThemeItem: " + req.sourceItemId(),
-                        org.springframework.http.HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new LsbException(ErrorCode.THEME_ITEM_NOT_FOUND, "itemId", req.sourceItemId()));
 
         ThemeItemPK targetPk = new ThemeItemPK(req.targetItemId(), req.type());
         if (themeItemRepository.existsById(targetPk)) {
-            throw new LsbException("目標 ThemeItem 已存在: " + req.targetItemId());
+            throw new LsbException(ErrorCode.THEME_ITEM_ALREADY_EXISTS, "itemId", req.targetItemId());
         }
 
         ThemeItem target = new ThemeItem();

@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.search;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemTO;
@@ -66,6 +67,7 @@ class SearchBookmarkServiceTest {
         var error = assertThrows(LsbException.class,
                 () -> service.updateItem(new SearchBookmarkItemTO("missing", "value", null, null, null)));
         assertEquals(HttpStatus.NOT_FOUND, error.getStatus());
+        assertEquals(ErrorCode.SEARCH_BOOKMARK_NOT_FOUND, error.getErrorCode());
         verifyNoInteractions(items);
     }
 
@@ -166,6 +168,7 @@ class SearchBookmarkServiceTest {
             var error = assertThrows(LsbException.class,
                     () -> service.updateItemOrder(new SearchBookmarkOrderTO("b1", values)));
             assertEquals(HttpStatus.BAD_REQUEST, error.getStatus());
+            assertEquals(ErrorCode.SEARCH_BOOKMARK_ORDER_MISMATCH, error.getErrorCode());
             assertEquals(4, first.getSeq());
             assertEquals(8, second.getSeq());
         }

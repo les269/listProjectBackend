@@ -2,6 +2,7 @@ package com.lsb.listProjectBackend.service.theme;
 
 import com.lsb.listProjectBackend.aop.UseDynamic;
 import com.lsb.listProjectBackend.aop.UseDynamicTx;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.theme.*;
 import com.lsb.listProjectBackend.entity.dynamic.share.ShareTagMap;
@@ -91,7 +92,7 @@ public class ThemeServiceImpl implements ThemeService {
             shareTagMapRepository.deleteByThemeHeaderId(headerId);
             themeHiddenService.delete(headerId);
         } else {
-            throw new LsbException("主題不存在無法刪除", org.springframework.http.HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.THEME_NOT_FOUND, "headerId", headerId);
         }
     }
 
@@ -101,17 +102,19 @@ public class ThemeServiceImpl implements ThemeService {
         ThemeHeader target = themeMapper.headerToEntity(request.target());
         Optional<ThemeHeader> sourceOptional = themeHeaderRepository.findById(source.getId());
         boolean existTarget = themeHeaderRepository.existsById(target.getId());
-        if (sourceOptional.isPresent() && !existTarget) {
-            String headerId = target.getId();
-            target.setHeaderId(headerId);
-            target.setUpdateTime(new Date().getTime());
-            themeHeaderRepository.save(target);
-            themeItemService.copyMapping(source.getId(), headerId);
-            ThemeHeaderTO sourceTheme = themeMapper.headerToDomain(sourceOptional.get());
-            syncShareTagMappings(headerId, sourceTheme.themeTagList());
-        } else {
-            throw new LsbException("主題不存在無法複製", org.springframework.http.HttpStatus.NOT_FOUND);
+        if (sourceOptional.isEmpty()) {
+            throw new LsbException(ErrorCode.THEME_NOT_FOUND, "headerId", source.getId());
         }
+        if (existTarget) {
+            throw new LsbException(ErrorCode.THEME_ALREADY_EXISTS, "headerId", target.getId());
+        }
+        String headerId = target.getId();
+        target.setHeaderId(headerId);
+        target.setUpdateTime(new Date().getTime());
+        themeHeaderRepository.save(target);
+        themeItemService.copyMapping(source.getId(), headerId);
+        ThemeHeaderTO sourceTheme = themeMapper.headerToDomain(sourceOptional.get());
+        syncShareTagMappings(headerId, sourceTheme.themeTagList());
     }
 
     public Map<String, Map<String, String>> findCustomValue(ThemeCustomValueReqTO request) {

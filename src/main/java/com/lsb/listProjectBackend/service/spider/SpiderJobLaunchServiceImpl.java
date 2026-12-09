@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.spider;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobRequest;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
@@ -8,7 +9,6 @@ import com.lsb.listProjectBackend.service.dataset.GroupDatasetService;
 import com.lsb.listProjectBackend.utils.Global;
 import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -34,7 +34,7 @@ public class SpiderJobLaunchServiceImpl implements SpiderJobLaunchService {
     @Override
     public SpiderJobTO launchPagination(String spiderPaginationId, boolean force, String groupId) {
         if (Utils.isBlank(spiderPaginationId) || spiderPaginationService.getById(spiderPaginationId) == null) {
-            throw new LsbException("找不到分頁爬蟲: " + spiderPaginationId, HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.SPIDER_PAGINATION_NOT_FOUND, "spiderPaginationId", spiderPaginationId);
         }
         String targetGroupId = Utils.isBlank(groupId) ? null : groupId;
         Map<String, Object> params = new LinkedHashMap<>();
@@ -54,7 +54,7 @@ public class SpiderJobLaunchServiceImpl implements SpiderJobLaunchService {
     @Override
     public SpiderJobTO launchDatasetRefresh(String datasetName) {
         if (Utils.isBlank(datasetName) || !datasetService.existDataset(datasetName)) {
-            throw new LsbException("找不到資料集: " + datasetName, HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.DATASET_NOT_FOUND, "datasetName", datasetName);
         }
         return launchDatasetListRefresh(List.of(datasetName)).getFirst();
     }
@@ -106,7 +106,7 @@ public class SpiderJobLaunchServiceImpl implements SpiderJobLaunchService {
     /** 群組刷新會鎖住群組本身與所有綁定此群組的 dataset。 */
     private List<String> groupLockKeys(String groupName) {
         if (Utils.isBlank(groupName) || !groupDatasetService.existGroupDataset(groupName)) {
-            throw new LsbException("找不到群組: " + groupName, HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.GROUP_DATASET_NOT_FOUND, "groupName", groupName);
         }
         List<String> lockKeys = new ArrayList<>();
         lockKeys.add(Global.SPIDER_JOB_LOCK_GROUP + groupName);

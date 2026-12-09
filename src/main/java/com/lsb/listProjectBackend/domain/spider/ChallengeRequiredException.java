@@ -1,9 +1,9 @@
 package com.lsb.listProjectBackend.domain.spider;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.common.NotificationCreateTO;
 import com.lsb.listProjectBackend.utils.Global;
-import org.springframework.http.HttpStatus;
 
 import java.util.Map;
 
@@ -13,7 +13,7 @@ public class ChallengeRequiredException extends LsbException {
     private final String url;
 
     public ChallengeRequiredException(String host, String url) {
-        super(host + " 需要驗證，請更新該 host 的憑證", HttpStatus.PRECONDITION_REQUIRED);
+        super(ErrorCode.CHALLENGE_REQUIRED, Map.of("host", host, "url", url));
         this.host = host;
         this.url = url;
     }

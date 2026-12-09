@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.spider;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.common.NotificationCreateTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobRequest;
@@ -19,7 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
@@ -175,9 +175,13 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
     @Override
     public synchronized SpiderJobTO fail(String jobId) {
         SpiderJob job = spiderJobRepository.findById(Utils.isBlank(jobId) ? "" : jobId)
-                .orElseThrow(() -> new LsbException("找不到爬蟲任務: " + jobId, HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new LsbException(ErrorCode.SPIDER_JOB_NOT_FOUND, "jobId", jobId));
         if (job.getStatus() != Global.SpiderJobStatus.QUEUED && job.getStatus() != Global.SpiderJobStatus.RUNNING) {
-            throw new LsbException("爬蟲任務已結束: " + job.getDescription());
+            // description 可能為 null，Map.of 不接受
+            Map<String, Object> args = new LinkedHashMap<>();
+            args.put("jobId", jobId);
+            args.put("description", job.getDescription());
+            throw new LsbException(ErrorCode.SPIDER_JOB_ALREADY_FINISHED, args);
         }
         log.warn("手動把爬蟲任務 {} ({}) 標為 FAILED", jobId, job.getDescription());
         spiderJobRepository.markFailed(List.of(jobId), MANUAL_FAILED_MESSAGE, LocalDateTime.now());
@@ -189,9 +193,8 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
     public synchronized void runWhenIdle(Runnable action) {
         List<SpiderJobTO> activeJobs = getActive();
         if (!activeJobs.isEmpty()) {
-            throw new LsbException("有 " + activeJobs.size() + " 個爬蟲任務進行中，請等待完成後再操作："
-                    + activeJobs.stream().map(SpiderJobTO::description).collect(Collectors.joining("、")),
-                    HttpStatus.CONFLICT);
+            throw new LsbException(ErrorCode.SPIDER_JOB_ACTIVE, Map.of("count", activeJobs.size(),
+                    "jobs", activeJobs.stream().map(SpiderJobTO::description).toList()));
         }
         action.run();
     }
@@ -276,9 +279,8 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
                 .filter(job -> job.lockKeys().stream().anyMatch(lockKeys::contains))
                 .toList();
         if (!conflictJobs.isEmpty()) {
-            throw new LsbException("已有進行中的爬蟲任務："
-                    + conflictJobs.stream().map(SpiderJobTO::description).collect(Collectors.joining("、")),
-                    HttpStatus.CONFLICT);
+            throw new LsbException(ErrorCode.SPIDER_JOB_CONFLICT,
+                    "jobs", conflictJobs.stream().map(SpiderJobTO::description).toList());
         }
     }
 

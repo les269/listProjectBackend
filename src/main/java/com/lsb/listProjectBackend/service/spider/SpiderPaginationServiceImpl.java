@@ -1,6 +1,7 @@
 package com.lsb.listProjectBackend.service.spider;
 
 import com.lsb.listProjectBackend.aop.UseDynamic;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationParamPreviewTO;
@@ -16,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -87,7 +89,7 @@ public class SpiderPaginationServiceImpl implements SpiderPaginationService {
                         spiderPaginationUpdatePolicy.nextUpdateTime(lastSuccessTime, config, params, now));
             }).toList();
         } catch (IllegalArgumentException e) {
-            throw new LsbException(e.getMessage(), e);
+            throw new LsbException(ErrorCode.INVALID_ARGUMENT, Collections.singletonMap("detail", e.getMessage()), e);
         }
     }
 }

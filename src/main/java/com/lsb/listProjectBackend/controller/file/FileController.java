@@ -2,11 +2,11 @@ package com.lsb.listProjectBackend.controller.file;
 
 import com.lsb.listProjectBackend.domain.file.FileExistReqTO;
 import com.lsb.listProjectBackend.domain.file.FileReqTO;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.utils.Utils;
 import com.sun.jna.platform.FileUtils;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.File;
@@ -24,13 +24,13 @@ public class FileController {
     public boolean delete(@RequestBody FileReqTO fileRequest) throws Exception {
         File file = new File(fileRequest.path());
         if (fileRequest.path().startsWith("\\\\")) {
-            throw new LsbException("文件位於非本地磁碟，無法移動到垃圾桶，可能導致直接刪除");
+            throw new LsbException(ErrorCode.FILE_NOT_LOCAL, "path", fileRequest.path());
         }
         if (file.exists()) {
             FileUtils.getInstance().moveToTrash(file);
             return !file.exists();
         } else {
-            throw new LsbException("檔案不存在", HttpStatus.NOT_FOUND);
+            throw new LsbException(ErrorCode.FILE_NOT_FOUND, "path", fileRequest.path());
         }
     }
 

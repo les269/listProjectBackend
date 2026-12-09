@@ -1,5 +1,6 @@
 package com.lsb.listProjectBackend.service.schedule.handler;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.schedule.LocalScheduledTaskTO;
 import com.lsb.listProjectBackend.domain.connection.DatabaseConfigTO;
@@ -79,7 +80,7 @@ public class SqliteBackupTaskHandler implements LocalScheduledTaskHandler {
         }
         DatabaseConfigTO config = getConfig(target.configId());
         if (config.databaseType() != Global.DatabaseType.SQLITE) {
-            throw new LsbException("只支援備份 SQLite 資料庫: " + target.configId());
+            throw new LsbException(ErrorCode.SQLITE_BACKUP_NOT_SQLITE, "configId", target.configId());
         }
     }
 
@@ -108,14 +109,14 @@ public class SqliteBackupTaskHandler implements LocalScheduledTaskHandler {
         Map<String, Object> values = params == null ? Map.of() : params;
         Object configId = values.get(PARAM_CONFIG_ID);
         if (configId == null || Utils.isBlank(configId.toString())) {
-            throw new LsbException("SQLITE_BACKUP 需要 params.configId");
+            throw new LsbException(ErrorCode.SQLITE_BACKUP_CONFIG_ID_REQUIRED);
         }
         Object isFixed = values.get(PARAM_IS_FIXED);
         boolean fixed = isFixed != null && Boolean.parseBoolean(isFixed.toString().trim());
         BackupTarget target = new BackupTarget(configId.toString().trim(), fixed);
         if (fixed && !isLocal(target) && !isCurrent(target)) {
-            throw new LsbException("isFixed 時 configId 只能是 " + Global.SQLITE_BACKUP_TARGET_LOCAL + " 或 "
-                    + Global.SQLITE_BACKUP_TARGET_CURRENT + ": " + target.configId());
+            throw new LsbException(ErrorCode.SQLITE_BACKUP_FIXED_TARGET_INVALID, Map.of("configId", target.configId(),
+                    "allowed", List.of(Global.SQLITE_BACKUP_TARGET_LOCAL, Global.SQLITE_BACKUP_TARGET_CURRENT)));
         }
         return target;
     }
@@ -131,10 +132,10 @@ public class SqliteBackupTaskHandler implements LocalScheduledTaskHandler {
             if (isCurrent(target)) {
                 return Optional.empty();
             }
-            throw new LsbException("只支援備份 SQLite 資料庫: " + configId);
+            throw new LsbException(ErrorCode.SQLITE_BACKUP_NOT_SQLITE, "configId", configId);
         }
         if (Utils.isBlank(config.jdbcUrl()) || !config.jdbcUrl().startsWith(JDBC_SQLITE_PREFIX)) {
-            throw new LsbException("SQLite JDBC URL 不正確: " + config.jdbcUrl());
+            throw new LsbException(ErrorCode.SQLITE_BACKUP_JDBC_URL_INVALID, "jdbcUrl", config.jdbcUrl());
         }
         return Optional.of(new BackupSource(toFileLabel(config.configName()), config.jdbcUrl()));
     }
@@ -142,7 +143,7 @@ public class SqliteBackupTaskHandler implements LocalScheduledTaskHandler {
     private DatabaseConfigTO getConfig(String configId) {
         DatabaseConfigTO config = databaseConfigService.getById(configId);
         if (config == null) {
-            throw new LsbException("找不到資料庫設定: " + configId);
+            throw new LsbException(ErrorCode.DATABASE_CONFIG_NOT_FOUND, "configId", configId);
         }
         return config;
     }

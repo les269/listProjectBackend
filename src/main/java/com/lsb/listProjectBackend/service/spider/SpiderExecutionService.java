@@ -6,6 +6,7 @@ import com.lsb.listProjectBackend.domain.common.CookieListTO;
 import com.lsb.listProjectBackend.domain.common.HeadersTO;
 import com.lsb.listProjectBackend.domain.common.HostCredentialTO;
 import com.lsb.listProjectBackend.domain.common.HostCredentialTestResultTO;
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.spider.ChallengeRequiredException;
 import com.lsb.listProjectBackend.entity.dynamic.common.Cookie;
@@ -34,6 +35,7 @@ import org.jsoup.select.Elements;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
@@ -271,7 +273,7 @@ public class SpiderExecutionService {
             }
         } catch (Exception e) {
             log.error("css select error:", e);
-            throw new LsbException(e.getMessage(), e);
+            throw new LsbException(ErrorCode.EXTRACTION_FAILED, Collections.singletonMap("detail", e.getMessage()), e);
         }
     }
 

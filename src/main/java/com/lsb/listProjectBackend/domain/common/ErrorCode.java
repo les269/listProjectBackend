@@ -1,0 +1,95 @@
+package com.lsb.listProjectBackend.domain.common;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+/**
+ * 回傳給前端的錯誤代碼。
+ * <p>
+ * 前端以代碼名稱查翻譯檔，並以 {@link LsbException#getArgs()} 代入佔位符；
+ * {@code defaultMessage} 只用於 log 與前端缺翻譯時的 fallback，{@code {key}} 會被同名參數取代。
+ */
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+    /** 尚未轉換為專屬代碼的訊息，原文放在 {@code args.detail}。 */
+    GENERIC(HttpStatus.BAD_REQUEST, "{detail}"),
+    /** 底層驗證失敗（IllegalArgumentException 等），原文放在 {@code args.detail}。 */
+    INVALID_ARGUMENT(HttpStatus.BAD_REQUEST, "參數錯誤: {detail}"),
+
+    // spider
+    SPIDER_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到爬蟲配置: {spiderId}"),
+    SPIDER_PRIME_KEY_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "該爬蟲無法使用主鍵進行爬蟲: {spiderId}"),
+    EXTRACTION_MODE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "未知的抽取模式: {mode}"),
+    /** 抽取時發生非預期錯誤，原文放在 {@code args.detail}。 */
+    EXTRACTION_FAILED(HttpStatus.BAD_REQUEST, "抽取失敗: {detail}"),
+    CHALLENGE_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "{host} 需要驗證，請更新該 host 的憑證"),
+
+    // spider pagination
+    SPIDER_PAGINATION_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到分頁爬蟲: {spiderPaginationId}"),
+    SPIDER_PAGINATION_CONFIG_INCOMPLETE(HttpStatus.BAD_REQUEST,
+            "分頁爬蟲需要 groupIdTemplate、startUrl、itemRuleKey、抽取模式與抽取規則"),
+    SPIDER_PAGINATION_ITEM_RULE_NOT_FOUND(HttpStatus.BAD_REQUEST, "抽取規則中找不到 itemRuleKey: {itemRuleKey}"),
+    SPIDER_PAGINATION_GROUP_NOT_GENERATED(HttpStatus.BAD_REQUEST, "參數組合已變更，不再產生 groupId: {groupId}"),
+    SPIDER_PAGINATION_REPEATED_URL(HttpStatus.BAD_REQUEST, "群組 {groupId} 的分頁網址重複: {url}"),
+    SPIDER_PAGINATION_MULTIPLE_NEXT_URL(HttpStatus.BAD_REQUEST, "{nextPageUrlKey} 擷取到多個下一頁網址: {url}"),
+    SPIDER_PAGINATION_MISSING_DATA_ID(HttpStatus.BAD_REQUEST,
+            "{itemRuleKey} 的 {itemIdPath} 沒有 dataId: {url}"),
+
+    // spider job
+    SPIDER_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到爬蟲任務: {jobId}"),
+    SPIDER_JOB_ALREADY_FINISHED(HttpStatus.BAD_REQUEST, "爬蟲任務已結束: {description}"),
+    /** jobs 為進行中任務的 description 陣列。 */
+    SPIDER_JOB_ACTIVE(HttpStatus.CONFLICT, "有 {count} 個爬蟲任務進行中，請等待完成後再操作: {jobs}"),
+    /** jobs 為鎖衝突任務的 description 陣列。 */
+    SPIDER_JOB_CONFLICT(HttpStatus.CONFLICT, "已有進行中的爬蟲任務: {jobs}"),
+
+    // dataset
+    DATASET_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到資料集: {datasetName}"),
+    GROUP_DATASET_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到群組: {groupName}"),
+
+    // theme
+    THEME_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到主題: {headerId}"),
+    THEME_ALREADY_EXISTS(HttpStatus.CONFLICT, "主題已存在: {headerId}"),
+    THEME_ITEM_COPY_FIELDS_REQUIRED(HttpStatus.BAD_REQUEST, "sourceItemId、targetItemId、type 皆不可為空"),
+    THEME_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到 ThemeItem: {itemId}"),
+    THEME_ITEM_ALREADY_EXISTS(HttpStatus.BAD_REQUEST, "ThemeItem 已存在: {itemId}"),
+
+    // search bookmark
+    SEARCH_BOOKMARK_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到搜尋書籤: {id}"),
+    SEARCH_BOOKMARK_ID_REQUIRED(HttpStatus.BAD_REQUEST, "搜尋書籤 ID 不可為空"),
+    SEARCH_BOOKMARK_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "搜尋書籤名稱不可為空"),
+    SEARCH_BOOKMARK_VALUE_REQUIRED(HttpStatus.BAD_REQUEST, "搜尋書籤值不可為空"),
+    SEARCH_BOOKMARK_ORDER_REQUIRED(HttpStatus.BAD_REQUEST, "搜尋書籤排序內容不可為空"),
+    SEARCH_BOOKMARK_ORDER_DUPLICATED(HttpStatus.BAD_REQUEST, "搜尋書籤排序的值不可為 null 且不可重複"),
+    SEARCH_BOOKMARK_ORDER_MISMATCH(HttpStatus.BAD_REQUEST, "搜尋書籤排序必須包含所有值且各一次"),
+
+    // local scheduled task
+    SCHEDULED_TASK_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到排程任務: {taskId}"),
+    SCHEDULED_TASK_RUNNING(HttpStatus.CONFLICT, "排程任務執行中，請稍後再試: {taskId}"),
+    SCHEDULED_TASK_TYPE_REQUIRED(HttpStatus.BAD_REQUEST, "taskType 不可為空"),
+    SCHEDULED_TASK_TYPE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "不支援的排程類型: {taskType}"),
+    SCHEDULE_SETTING_REQUIRED(HttpStatus.BAD_REQUEST, "排程設定不可為空"),
+    SCHEDULE_TYPE_REQUIRED(HttpStatus.BAD_REQUEST, "scheduleType 不可為空"),
+    SCHEDULE_ONCE_INVALID(HttpStatus.BAD_REQUEST, "ONCE 需要 intervalValue（至少 0）與 intervalUnit"),
+    SCHEDULE_INTERVAL_INVALID(HttpStatus.BAD_REQUEST, "INTERVAL 需要 intervalValue（至少 1）與 intervalUnit"),
+    SQLITE_BACKUP_CONFIG_ID_REQUIRED(HttpStatus.BAD_REQUEST, "SQLITE_BACKUP 需要 params.configId"),
+    /** allowed 為允許值陣列。 */
+    SQLITE_BACKUP_FIXED_TARGET_INVALID(HttpStatus.BAD_REQUEST, "isFixed 時 configId 只能是 {allowed}: {configId}"),
+    SQLITE_BACKUP_NOT_SQLITE(HttpStatus.BAD_REQUEST, "只支援備份 SQLite 資料庫: {configId}"),
+    SQLITE_BACKUP_JDBC_URL_INVALID(HttpStatus.BAD_REQUEST, "SQLite JDBC URL 不正確: {jdbcUrl}"),
+    /** 排程參數指向不存在的設定，屬於請求內容錯誤，維持 400。 */
+    DATABASE_CONFIG_NOT_FOUND(HttpStatus.BAD_REQUEST, "找不到資料庫設定: {configId}"),
+
+    // host credential
+    HOST_REQUIRED(HttpStatus.BAD_REQUEST, "host 不可為空"),
+    URL_INVALID(HttpStatus.BAD_REQUEST, "url 格式錯誤: {url}"),
+
+    // file
+    FILE_NOT_LOCAL(HttpStatus.BAD_REQUEST, "文件位於非本地磁碟，無法移動到垃圾桶，可能導致直接刪除: {path}"),
+    FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "檔案不存在: {path}");
+
+    private final HttpStatus status;
+    private final String defaultMessage;
+}

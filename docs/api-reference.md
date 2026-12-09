@@ -498,8 +498,9 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `POST /api/local-scheduled-task/run` 不等待執行完成；任務不存在回傳 404，執行中回傳 409。排程設定、時區或任務參數不合法時，`update` 與 `schedule/preview` 回傳 400。手動執行對停用中的任務也有效。
 - `GET /api/proxy-image` 成功回傳圖片位元組，Content-Type 為 `image/jpeg`，快取一天；失敗回傳 HTTP 400。
 - `GET /api/sys/is-alive` 成功為 HTTP 200；資料庫不可用為 503。`POST /api/sys/refresh-dynamic-datasource` 失敗為 500。
-- `LsbException` 由全域處理器依例外中的狀態碼回傳文字訊息；其他錯誤未在此宣告為固定格式。
-- 請求被網站的驗證頁擋下時回傳 HTTP 428 與 JSON `{type, host, url, message}`，`type` 為 `CHALLENGE_REQUIRED`。所有爬蟲遇到時都立即停止並寫入通知；Dataset 刷新的多筆爬蟲不回傳 428，而是保存已完成的部分；分頁爬蟲在背景執行，改為任務 `FAILED`；詳見 [Host 憑證與驗證通知](host-credential.md)。
+- 錯誤回應：`LsbException` 由全域處理器回傳 RFC 9457 ProblemDetail（`application/problem+json`），欄位為 `type`、`title`、`status`、`detail`、`instance`，加上擴充欄位 `code`（`ErrorCode` 名稱）與 `args`（佔位符參數物件）。前端以 `code` 查翻譯檔並代入 `args`；缺翻譯時顯示 `detail`（後端預設訊息）。尚未分配專屬代碼的錯誤為 `GENERIC`，原文放在 `args.detail`。未被攔截的 `IllegalArgumentException` 回傳 400，`code` 為 `INVALID_ARGUMENT`，原文放在 `args.detail`。其他錯誤未在此宣告為固定格式。完整代碼清單見 [錯誤回應與錯誤代碼](error-code.md)。
+- `POST /api/theme/copy`：來源主題不存在回傳 404（`THEME_NOT_FOUND`），目標主題已存在回傳 409（`THEME_ALREADY_EXISTS`）。
+- 請求被網站的驗證頁擋下時回傳 HTTP 428，`code` 為 `CHALLENGE_REQUIRED`，`args` 為 `{host, url}`。所有爬蟲遇到時都立即停止並寫入通知；Dataset 刷新的多筆爬蟲不回傳 428，而是保存已完成的部分；分頁爬蟲在背景執行，改為任務 `FAILED`；詳見 [Host 憑證與驗證通知](host-credential.md)。
 - `GET /api/notification/stream` 為 `text/event-stream`，新增或更新通知時送出名稱為 `notification` 的事件；爬蟲背景任務送出、開始、結束時送出名稱為 `spider-job` 的事件，內容為目前所有進行中任務的完整清單。
 - 主控台 log：後端所有經過 logback 的輸出（與主控台相同，含 `org.hibernate.SQL`）保存在記憶體中，只保留最近 2000 行，重啟即清空，不寫入資料庫。`GET /api/console-log/recent` 回傳 `seq` 大於 `afterSeq` 的行（未帶則回傳全部），依 `seq` 遞增。之後新增的行約每 500ms 批次由主控台專用的 `GET /api/console-log/stream`（`text/event-stream`）送出名稱為 `console-log` 的事件，與 `/api/notification/stream` 分開；沒有連線時不推送。前端開頁時先呼叫 `recent`，重連後以最後收到的 `seq` 補抓。詳見 [網頁主控台](console-log.md)。
 
