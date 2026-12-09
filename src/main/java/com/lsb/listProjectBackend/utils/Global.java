@@ -11,6 +11,8 @@ public class Global {
     public static final String DYNAMIC_POSTGRESQL_SQL_FILE_NAME = "dynamic-postgresql.sql";
     public static final String CURRENT_DYNAMIC_DB_SETTING_NAME = "current_dynamic_database";
     public static final String DEFAULT_DYNAMIC_DB_KEY = "default";
+    /** 伺服器時區，啟動時設為 JVM 預設時區，所有 LocalDateTime 都以此時區解讀。 */
+    public static final String SERVER_TIME_ZONE = "Asia/Taipei";
 
     public enum ThemeHeaderType {
         imageList, table

@@ -86,7 +86,7 @@ ONCE 搭配 `forceRunOnStartup = true` 時，啟動時的那次執行就算是�
 
 `timeZone` 使用 `Global.Timezones`（`GMT_M12` ~ `GMT_P12`），DB 存 enum 名稱，計算時透過 `toZoneId()` 轉成 `GMT+08:00` 這類固定偏移時區。
 
-- **留空**：使用伺服器時區（`ZoneId.systemDefault()`），每次計算時重新取得。
+- **留空**：使用伺服器時區（`ZoneId.systemDefault()`），每次計算時重新取得。伺服器時區在啟動時固定為 `Asia/Taipei`（`Global.SERVER_TIME_ZONE`），不受部署機器的時區設定影響。
 - **不合法的值**：例如 `Asia/Taipei` 不是 enum 名稱，JSON 反序列化就會失敗，回傳 400。
 - **固定偏移，沒有日光節約時間**：一年四季的偏移都相同。有夏令時間的地區需要自行切換偏移。
 - **`startTime`、`nextRunTime`、預覽時間**：都是該時區的當地時間，不含偏移資訊。預覽回應的 `timeZone` 是實際使用的 ZoneId，`GMT_P00` 會顯示為 `GMT`。

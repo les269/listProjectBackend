@@ -59,6 +59,8 @@ springBoot {
 
  tasks.withType<Test> {
      useJUnitPlatform()
+     // 與 ListProjectBackendApplication.main 固定的時區一致，測試結果不受機器時區影響
+     systemProperty("user.timezone", "Asia/Taipei")
  }
 
  tasks.withType<JavaCompile>() {
