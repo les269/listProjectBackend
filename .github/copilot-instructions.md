@@ -239,7 +239,6 @@ public class FooBarServiceImpl implements FooBarService {
 ## Controller 範本
 
 ```java
-@CrossOrigin("*")
 @RestController
 @RequestMapping("api")
 @RequiredArgsConstructor

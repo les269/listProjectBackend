@@ -3,7 +3,6 @@ package com.lsb.listProjectBackend.controller.test;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,7 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/api/test")
 public class TestController {

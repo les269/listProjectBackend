@@ -9,7 +9,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/api/proxy-image")
 public class ImageProxyController {

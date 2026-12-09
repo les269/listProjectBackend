@@ -12,7 +12,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.time.LocalDateTime;
 import java.util.List;
 
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/api/notification")
 @RequiredArgsConstructor

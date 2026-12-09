@@ -7,7 +7,6 @@ import com.lsb.listProjectBackend.domain.schedule.LocalSchedulePreviewTO;
 import com.lsb.listProjectBackend.service.schedule.LocalScheduledTaskService;
 import com.lsb.listProjectBackend.utils.Global;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,7 +17,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/api/local-scheduled-task")
 @RequiredArgsConstructor

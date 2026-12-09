@@ -11,7 +11,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.List;
 
 /** 主控台 log：recent 供開頁與重連時補抓，stream 為只有主控台頁使用的 SSE。 */
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/api/console-log")
 @RequiredArgsConstructor

@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
 
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/api/api-config")
 @RequiredArgsConstructor

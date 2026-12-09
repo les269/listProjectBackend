@@ -3,7 +3,6 @@ package com.lsb.listProjectBackend.controller.spider;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
 import com.lsb.listProjectBackend.service.spider.SpiderJobService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /** 爬蟲背景任務查詢。進行中清單的即時變化由 /api/notification/stream 的 spider-job 事件推送。 */
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/api/spider-job")
 @RequiredArgsConstructor

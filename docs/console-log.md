@@ -133,4 +133,4 @@ source.addEventListener('open', async () => {
 ## 注意
 
 - log 原封不動顯示，其中可能包含爬蟲的請求網址，網址參數裡可能有 token。目前 log 不會輸出 cookie、header 或帳密。
-- API 沿用 `@CrossOrigin("*")`，沒有驗證機制。只要能連到後端的裝置都能讀取，包括同一個網段的平板和手機。
+- API 沿用 `config/WebConfiguration` 的全域 CORS 設定（允許所有來源），沒有驗證機制。只要能連到後端的裝置都能讀取，包括同一個網段的平板和手機。

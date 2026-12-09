@@ -43,7 +43,7 @@ Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spi
 - Repositories may only be called from the Service layer (`*ServiceImpl`). Controllers, mappers, config, utils, and other non-service classes must not inject or call repositories directly; go through a Service instead.
 - Controller 以注入自己 feature 的 Service 為主；跨 feature 的協調 service（目前只有 `SpiderJobLaunchService`，負責把耗時動作包成背景任務並決定鎖）可以額外注入。`SpiderJobService.runWhenIdle` 這類協調邏輯放在 Service，不要寫在 Controller。
 - Repositories use `nativeQuery = true` `@Query` methods. JSON columns use `@JdbcTypeCode(SqlTypes.JSON)`. Enums are stored with `@Enumerated(EnumType.STRING)` and defined in `utils/Global.java`, which also holds shared constants.
-- Controllers: `@CrossOrigin("*") @RestController @RequestMapping("api")`, with routes like `/api/foo-bar/all`, `/api/foo-bar?id=`, `POST /api/foo-bar/update`, `DELETE /api/foo-bar/delete?id=`, `/api/foo-bar/in-use?id=`.
+- Controllers: `@RestController @RequestMapping("api")` (CORS is configured globally in `config/WebConfiguration`; do not add `@CrossOrigin`), with routes like `/api/foo-bar/all`, `/api/foo-bar?id=`, `POST /api/foo-bar/update`, `DELETE /api/foo-bar/delete?id=`, `/api/foo-bar/in-use?id=`.
 - Injection is by constructor only (`@RequiredArgsConstructor` + `private final`).
 
 ### Spider / scraping
