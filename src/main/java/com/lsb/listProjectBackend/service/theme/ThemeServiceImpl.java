@@ -1,20 +1,18 @@
 package com.lsb.listProjectBackend.service.theme;
 
 import com.lsb.listProjectBackend.aop.UseDynamic;
+import com.lsb.listProjectBackend.aop.UseDynamicTx;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.theme.*;
 import com.lsb.listProjectBackend.entity.dynamic.share.ShareTagMap;
 import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeCustomValue;
 import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeHeader;
 import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeTag;
-import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeTagValue;
 import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeTopCustomValue;
 import com.lsb.listProjectBackend.mapper.theme.ThemeMapper;
-import com.lsb.listProjectBackend.mapper.theme.ThemeTagValueMapper;
 import com.lsb.listProjectBackend.repository.dynamic.share.ShareTagMapRepository;
 import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeCustomValueRepository;
 import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeHeaderRepository;
-import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeTagValueRepository;
 import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeTopCustomValueRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -38,12 +36,11 @@ public class ThemeServiceImpl implements ThemeService {
     private final ThemeHeaderRepository themeHeaderRepository;
     private final ThemeCustomValueRepository themeCustomValueRepository;
     private final ThemeTopCustomValueRepository themeTopCustomValueRepository;
-    private final ThemeTagValueRepository themeTagValueRepository;
     private final ShareTagMapRepository shareTagMapRepository;
     private final ThemeItemService themeItemService;
+    private final ThemeHiddenService themeHiddenService;
 
     private final ThemeMapper themeMapper;
-    private final ThemeTagValueMapper themeTagValueMapper;
 
     public List<ThemeHeaderTO> getAllTheme() {
         return themeMapper.headerToDomainList(themeHeaderRepository.findAll());
@@ -66,28 +63,39 @@ public class ThemeServiceImpl implements ThemeService {
         return themeHeaderRepository.existsById(header.getId());
     }
 
+    @UseDynamicTx
     public void updateTheme(@RequestBody ThemeHeaderTO theme) {
         ThemeHeader themeHeader = themeMapper.headerToEntity(theme);
         String headerId = themeHeader.getId();
         themeHeader.setHeaderId(headerId);
         themeHeader.setUpdateTime(new Date().getTime());
-        themeHeaderRepository.deleteById(headerId);
+        // save 以 merge 覆蓋整筆；同一交易內先 deleteById 再 save 同 id 會被 Hibernate 拒絕
         themeHeaderRepository.save(themeHeader);
         ThemeHeaderTO latest = getByHeaderId(headerId);
         syncShareTagMappings(headerId, latest == null ? null : latest.themeTagList());
     }
 
+    /**
+     * 刪除主題及只屬於該主題的設定與對應；共用資料（theme_item、share_tag、share_tag_value）不刪。
+     */
+    @UseDynamicTx
     public void deleteTheme(ThemeHeaderTO headerTO) {
         ThemeHeader header = themeMapper.headerToEntity(headerTO);
-        Optional<ThemeHeader> themeHeaderOptional = themeHeaderRepository.findById(header.getId());
+        String headerId = header.getId();
+        Optional<ThemeHeader> themeHeaderOptional = themeHeaderRepository.findById(headerId);
         if (themeHeaderOptional.isPresent()) {
-            themeHeaderRepository.deleteById(header.getId());
-            themeItemService.deleteThemeItemMapByHeaderId(header.getId());
+            themeHeaderRepository.deleteById(headerId);
+            themeItemService.deleteThemeItemMapByHeaderId(headerId);
+            themeCustomValueRepository.deleteByHeaderId(headerId);
+            themeTopCustomValueRepository.deleteByHeaderId(headerId);
+            shareTagMapRepository.deleteByThemeHeaderId(headerId);
+            themeHiddenService.delete(headerId);
         } else {
             throw new LsbException("主題不存在無法刪除", org.springframework.http.HttpStatus.NOT_FOUND);
         }
     }
 
+    @UseDynamicTx
     public void copyTheme(CopyThemeReqTO request) {
         ThemeHeader source = themeMapper.headerToEntity(request.source());
         ThemeHeader target = themeMapper.headerToEntity(request.target());
@@ -118,38 +126,6 @@ public class ThemeServiceImpl implements ThemeService {
 
     public void updateCustomValue(ThemeCustomValueTO customValueTO) {
         themeCustomValueRepository.save(themeMapper.customValueToEntity(customValueTO));
-    }
-
-    public void updateTagValue(List<ThemeTagValueTO> req) {
-        List<ThemeTagValue> list = themeTagValueMapper.toEntityList(req);
-        themeTagValueRepository.saveAll(list);
-    }
-
-    public void updateSingleTagValue(ThemeTagValueTO req) {
-        ThemeTagValue entity = themeTagValueMapper.toEntity(req);
-        themeTagValueRepository.save(entity);
-    }
-
-    public List<ThemeTagValueTO> getTagValueList(String headerId) {
-        var result = themeTagValueMapper.toDomainList(themeTagValueRepository.findByHeaderId(headerId));
-        themeHeaderRepository.findById(headerId).ifPresent(theme -> {
-            ThemeHeaderTO current = themeMapper.headerToDomain(theme);
-            if (current == null || current.themeTagList() == null) {
-                return;
-            }
-            for (var tag : current.themeTagList()) {
-                String shareTagId = tag.getShareTagId();
-                if (!StringUtils.hasText(shareTagId)) {
-                    continue;
-                }
-                var tagValue = result.stream().filter(x -> shareTagId.equals(x.tag())).findFirst();
-                if (tagValue.isEmpty()) {
-                    ThemeTagValueTO themeTagValueTO = new ThemeTagValueTO(headerId, shareTagId, new ArrayList<>());
-                    result.add(themeTagValueTO);
-                }
-            }
-        });
-        return result;
     }
 
     public Map<String, String> findTopCustomValue(String headerId) {

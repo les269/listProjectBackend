@@ -59,21 +59,6 @@ public class ThemeController {
         themeService.updateCustomValue(customValueTO);
     }
 
-    @PostMapping("/tag/update")
-    void updateTagValue(@RequestBody List<ThemeTagValueTO> list) {
-        themeService.updateTagValue(list);
-    }
-
-    @PostMapping("/tag/update/single")
-    void updateSingleTagValue(@RequestBody ThemeTagValueTO to) {
-        themeService.updateSingleTagValue(to);
-    }
-
-    @GetMapping("/tag/value")
-    List<ThemeTagValueTO> getTagValueList(@RequestParam("headerId") String headerId) {
-        return themeService.getTagValueList(headerId);
-    }
-
     @GetMapping("/top-custom/value")
     Map<String, String> findTopCustomValue(@RequestParam("headerId") String headerId) {
         return themeService.findTopCustomValue(headerId);

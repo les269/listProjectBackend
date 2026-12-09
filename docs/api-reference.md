@@ -447,9 +447,6 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | POST | `/api/theme/copy` | 複製資料 (`copyTheme`) | `Body: copyThemeRequest: CopyThemeReqTO` | `void` |
 | POST | `/api/theme/custom/value` | 查詢資料 (`findCustomValue`) | `Body: request: ThemeCustomValueReqTO` | `Map<String, Map<String, String>>` |
 | POST | `/api/theme/custom/update` | 儲存或更新 (`updateCustomValue`) | `Body: customValueTO: ThemeCustomValueTO` | `void` |
-| POST | `/api/theme/tag/update` | 儲存或更新 (`updateTagValue`) | `Body: list: List<ThemeTagValueTO>` | `void` |
-| POST | `/api/theme/tag/update/single` | 儲存或更新 (`updateSingleTagValue`) | `Body: to: ThemeTagValueTO` | `void` |
-| GET | `/api/theme/tag/value` | 查詢資料 (`getTagValueList`) | `Query: headerId: String` | `List<ThemeTagValueTO>` |
 | GET | `/api/theme/top-custom/value` | 查詢資料 (`findTopCustomValue`) | `Query: headerId: String` | `Map<String, String>` |
 | POST | `/api/theme/top-custom/update` | 儲存或更新 (`updateTopCustomValue`) | `Body: topCustomValueTO: ThemeTopCustomValueTO` | `void` |
 
@@ -569,7 +566,6 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/list-project-backend/
 - [ThemeHiddenTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeHiddenTO.java)
 - [ThemeItemMapTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeItemMapTO.java)
 - [ThemeItemTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeItemTO.java)
-- [ThemeTagValueTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeTagValueTO.java)
 - [ThemeTopCustomValueTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeTopCustomValueTO.java)
 - [Global 列舉定義](../src/main/java/com/lsb/listProjectBackend/utils/Global.java)
 

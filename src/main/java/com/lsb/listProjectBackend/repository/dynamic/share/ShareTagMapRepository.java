@@ -1,6 +1,7 @@
 package com.lsb.listProjectBackend.repository.dynamic.share;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,4 +19,8 @@ public interface ShareTagMapRepository extends JpaRepository<ShareTagMap, ShareT
 
     @Query(value = "SELECT theme_header_id FROM share_tag_map WHERE share_tag_id = :shareTagId", nativeQuery = true)
     List<String> findThemeHeaderIdsByShareTagId(@Param("shareTagId") String shareTagId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "DELETE FROM share_tag_map WHERE theme_header_id = :themeHeaderId", nativeQuery = true)
+    void deleteByThemeHeaderId(@Param("themeHeaderId") String themeHeaderId);
 }

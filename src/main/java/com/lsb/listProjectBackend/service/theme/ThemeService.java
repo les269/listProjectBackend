@@ -25,12 +25,6 @@ public interface ThemeService {
 
     void updateCustomValue(ThemeCustomValueTO customValueTO);
 
-    void updateTagValue(List<ThemeTagValueTO> req);
-
-    void updateSingleTagValue(ThemeTagValueTO req);
-
-    List<ThemeTagValueTO> getTagValueList(String headerId);
-
     Map<String, String> findTopCustomValue(String headerId);
 
     void updateTopCustomValue(ThemeTopCustomValueTO topCustomValueTO);
