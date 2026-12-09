@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- 保留 Spring Boot 預設的主控台輸出，另外把同樣的內容送進記憶體緩衝，供前端主控台頁面顯示 -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <appender name="WEB_CONSOLE" class="com.lsb.listProjectBackend.config.log.ConsoleLogAppender"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="WEB_CONSOLE"/>
+    </root>
+</configuration>
