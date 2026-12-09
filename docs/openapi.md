@@ -28,6 +28,8 @@ Invoke-WebRequest -Uri 'http://localhost:8081/list-project-backend/v3/api-docs' 
 
 修改 Controller 或 DTO 後，重啟後端並重新取得規格即可。初期不必逐支 API 加註解；需要改善說明時，再加入 `@Operation`、`@Schema` 與範例。
 
+錯誤回應格式（`ErrorResponse`）與錯誤代碼清單（`ErrorCode`，含 `x-error-codes`）由 `config/OpenApiErrorCodeConfig` 自動寫入規格，每個 API 都有引用它的 `4XX` 回應；詳見 [錯誤回應與錯誤代碼](error-code.md)。
+
 自動產生的文件只能反映 Java 型別與註解。回傳 `String`、`Map` 或動態 JSON 的端點，以及錯誤格式、業務規則，仍可能需要補充描述及實際範例。
 
 若某個環境不需要提供文件，可設定 `springdoc.api-docs.enabled=false`。

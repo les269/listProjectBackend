@@ -1,17 +1,21 @@
 package com.lsb.listProjectBackend.domain.common;
 
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 回傳給前端的錯誤代碼。
  * <p>
  * 前端以代碼名稱查翻譯檔，並以 {@link LsbException#getArgs()} 代入佔位符；
  * {@code defaultMessage} 只用於 log 與前端缺翻譯時的 fallback，{@code {key}} 會被同名參數取代。
+ * 有傳給前端但不出現在預設訊息中的參數，列在 {@code extraArgs}，OpenAPI 的代碼清單才會完整。
  */
 @Getter
-@RequiredArgsConstructor
 public enum ErrorCode {
     /** 尚未轉換為專屬代碼的訊息，原文放在 {@code args.detail}。 */
     GENERIC(HttpStatus.BAD_REQUEST, "{detail}"),
@@ -24,7 +28,7 @@ public enum ErrorCode {
     EXTRACTION_MODE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "未知的抽取模式: {mode}"),
     /** 抽取時發生非預期錯誤，原文放在 {@code args.detail}。 */
     EXTRACTION_FAILED(HttpStatus.BAD_REQUEST, "抽取失敗: {detail}"),
-    CHALLENGE_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "{host} 需要驗證，請更新該 host 的憑證"),
+    CHALLENGE_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "{host} 需要驗證，請更新該 host 的憑證", "url"),
 
     // spider pagination
     SPIDER_PAGINATION_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到分頁爬蟲: {spiderPaginationId}"),
@@ -39,7 +43,7 @@ public enum ErrorCode {
 
     // spider job
     SPIDER_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到爬蟲任務: {jobId}"),
-    SPIDER_JOB_ALREADY_FINISHED(HttpStatus.BAD_REQUEST, "爬蟲任務已結束: {description}"),
+    SPIDER_JOB_ALREADY_FINISHED(HttpStatus.BAD_REQUEST, "爬蟲任務已結束: {description}", "jobId"),
     /** jobs 為進行中任務的 description 陣列。 */
     SPIDER_JOB_ACTIVE(HttpStatus.CONFLICT, "有 {count} 個爬蟲任務進行中，請等待完成後再操作: {jobs}"),
     /** jobs 為鎖衝突任務的 description 陣列。 */
@@ -92,4 +96,25 @@ public enum ErrorCode {
 
     private final HttpStatus status;
     private final String defaultMessage;
+    private final List<String> extraArgs;
+
+    ErrorCode(HttpStatus status, String defaultMessage, String... extraArgs) {
+        this.status = status;
+        this.defaultMessage = defaultMessage;
+        this.extraArgs = List.of(extraArgs);
+    }
+
+    /** 傳給前端的參數名稱：預設訊息的佔位符，依出現順序，再接上 extraArgs。 */
+    public List<String> getArgNames() {
+        // enum 常數建構時 static 欄位尚未初始化，Pattern 只能在這裡建立
+        Matcher matcher = Pattern.compile("\\{(\\w+)}").matcher(defaultMessage);
+        List<String> names = new ArrayList<>();
+        while (matcher.find()) {
+            if (!names.contains(matcher.group(1))) {
+                names.add(matcher.group(1));
+            }
+        }
+        names.addAll(extraArgs);
+        return names;
+    }
 }
