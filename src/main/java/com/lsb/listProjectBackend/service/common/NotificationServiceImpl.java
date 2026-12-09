@@ -7,6 +7,7 @@ import com.lsb.listProjectBackend.domain.common.NotificationTO;
 import com.lsb.listProjectBackend.entity.dynamic.common.Notification;
 import com.lsb.listProjectBackend.mapper.common.NotificationMapper;
 import com.lsb.listProjectBackend.repository.dynamic.common.NotificationRepository;
+import com.lsb.listProjectBackend.service.stream.EventStreamService;
 import com.lsb.listProjectBackend.utils.Global;
 import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,7 @@ import java.util.UUID;
 public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final NotificationMapper notificationMapper;
-    private final NotificationStreamService notificationStreamService;
+    private final EventStreamService eventStreamService;
 
     @Override
     public List<NotificationTO> getAll() {
@@ -41,7 +42,7 @@ public class NotificationServiceImpl implements NotificationService {
                 : notificationRepository.findByDedupKey(event.dedupKey()).orElse(null);
         Notification notification = existing == null ? newNotification(event) : recur(existing, event);
         NotificationTO saved = notificationMapper.toDomain(notificationRepository.save(notification));
-        notificationStreamService.publish(List.of(saved));
+        eventStreamService.publishNotifications(List.of(saved));
         return saved;
     }
 

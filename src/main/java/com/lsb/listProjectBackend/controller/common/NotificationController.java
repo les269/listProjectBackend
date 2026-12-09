@@ -2,7 +2,7 @@ package com.lsb.listProjectBackend.controller.common;
 
 import com.lsb.listProjectBackend.domain.common.NotificationTO;
 import com.lsb.listProjectBackend.service.common.NotificationService;
-import com.lsb.listProjectBackend.service.common.NotificationStreamService;
+import com.lsb.listProjectBackend.service.stream.EventStreamService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
@@ -18,7 +18,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class NotificationController {
     private final NotificationService notificationService;
-    private final NotificationStreamService notificationStreamService;
+    private final EventStreamService eventStreamService;
 
     @GetMapping("/all")
     public List<NotificationTO> getAll() {
@@ -44,6 +44,6 @@ public class NotificationController {
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream() {
-        return notificationStreamService.subscribe();
+        return eventStreamService.subscribe();
     }
 }

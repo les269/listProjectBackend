@@ -10,7 +10,7 @@ import com.lsb.listProjectBackend.mapper.spider.SpiderJobMapper;
 import com.lsb.listProjectBackend.repository.local.common.SettingRepository;
 import com.lsb.listProjectBackend.repository.local.spider.SpiderJobRepository;
 import com.lsb.listProjectBackend.service.common.NotificationService;
-import com.lsb.listProjectBackend.service.common.NotificationStreamService;
+import com.lsb.listProjectBackend.service.stream.EventStreamService;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,12 +44,12 @@ class SpiderJobServiceTest {
     private final SpiderJobRepository spiderJobRepository = mock(SpiderJobRepository.class);
     private final SettingRepository settingRepository = mock(SettingRepository.class);
     private final NotificationService notificationService = mock(NotificationService.class);
-    private final NotificationStreamService notificationStreamService = mock(NotificationStreamService.class);
+    private final EventStreamService eventStreamService = mock(EventStreamService.class);
     private final SpiderJobMapper spiderJobMapper = Mappers.getMapper(SpiderJobMapper.class);
     private final List<Runnable> pendingRuns = new ArrayList<>();
     private final ScheduledExecutorService heartbeatScheduler = mock(ScheduledExecutorService.class);
     private final SpiderJobServiceImpl service = new SpiderJobServiceImpl(spiderJobRepository, settingRepository,
-            notificationService, notificationStreamService, spiderJobMapper, pendingRuns::add, heartbeatScheduler,
+            notificationService, eventStreamService, spiderJobMapper, pendingRuns::add, heartbeatScheduler,
             "8081");
 
     @BeforeEach
@@ -77,7 +77,7 @@ class SpiderJobServiceTest {
         verify(spiderJobRepository).saveAll(saved.capture());
         assertEquals("8081", saved.getValue().getFirst().getInstanceKey());
         assertEquals(job.createTime(), saved.getValue().getFirst().getHeartbeatTime());
-        verify(notificationStreamService).publishSpiderJobs(anyList());
+        verify(eventStreamService).publishSpiderJobs(anyList());
         // 送出時只排入背景，不在請求執行緒執行
         verify(spiderJobRepository, never()).markRunning(anyString(), any());
 
@@ -168,7 +168,7 @@ class SpiderJobServiceTest {
 
         verify(spiderJobRepository).markFailed(eq(List.of("active")), eq(SpiderJobServiceImpl.MANUAL_FAILED_MESSAGE),
                 any(LocalDateTime.class));
-        verify(notificationStreamService).publishSpiderJobs(anyList());
+        verify(eventStreamService).publishSpiderJobs(anyList());
     }
 
     @Test

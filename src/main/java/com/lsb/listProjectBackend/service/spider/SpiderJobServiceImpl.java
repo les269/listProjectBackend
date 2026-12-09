@@ -10,7 +10,7 @@ import com.lsb.listProjectBackend.mapper.spider.SpiderJobMapper;
 import com.lsb.listProjectBackend.repository.local.common.SettingRepository;
 import com.lsb.listProjectBackend.repository.local.spider.SpiderJobRepository;
 import com.lsb.listProjectBackend.service.common.NotificationService;
-import com.lsb.listProjectBackend.service.common.NotificationStreamService;
+import com.lsb.listProjectBackend.service.stream.EventStreamService;
 import com.lsb.listProjectBackend.utils.Global;
 import com.lsb.listProjectBackend.utils.Utils;
 import lombok.extern.slf4j.Slf4j;
@@ -60,7 +60,7 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
     private final SpiderJobRepository spiderJobRepository;
     private final SettingRepository settingRepository;
     private final NotificationService notificationService;
-    private final NotificationStreamService notificationStreamService;
+    private final EventStreamService eventStreamService;
     private final SpiderJobMapper spiderJobMapper;
     private final Executor executor;
     private final ScheduledExecutorService heartbeatScheduler;
@@ -68,9 +68,9 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
 
     @Autowired
     public SpiderJobServiceImpl(SpiderJobRepository spiderJobRepository, SettingRepository settingRepository,
-            NotificationService notificationService, NotificationStreamService notificationStreamService,
+            NotificationService notificationService, EventStreamService eventStreamService,
             SpiderJobMapper spiderJobMapper, @Value("${server.port:8080}") String instanceKey) {
-        this(spiderJobRepository, settingRepository, notificationService, notificationStreamService,
+        this(spiderJobRepository, settingRepository, notificationService, eventStreamService,
                 spiderJobMapper, createExecutor(), Executors.newSingleThreadScheduledExecutor(runnable -> {
                     Thread thread = new Thread(runnable, "spider-job-heartbeat");
                     thread.setDaemon(true);
@@ -79,13 +79,13 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
     }
 
     SpiderJobServiceImpl(SpiderJobRepository spiderJobRepository, SettingRepository settingRepository,
-            NotificationService notificationService, NotificationStreamService notificationStreamService,
+            NotificationService notificationService, EventStreamService eventStreamService,
             SpiderJobMapper spiderJobMapper, Executor executor, ScheduledExecutorService heartbeatScheduler,
             String instanceKey) {
         this.spiderJobRepository = spiderJobRepository;
         this.settingRepository = settingRepository;
         this.notificationService = notificationService;
-        this.notificationStreamService = notificationStreamService;
+        this.eventStreamService = eventStreamService;
         this.spiderJobMapper = spiderJobMapper;
         this.executor = executor;
         this.heartbeatScheduler = heartbeatScheduler;
@@ -130,7 +130,7 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
         }).toList();
         List<SpiderJobTO> savedJobs = spiderJobMapper.toDomainList(spiderJobRepository.saveAll(pendingJobs));
         deleteExpired();
-        notificationStreamService.publishSpiderJobs(getActive());
+        eventStreamService.publishSpiderJobs(getActive());
 
         IntStream.range(0, savedJobs.size()).forEach(index -> {
             SpiderJobTO job = savedJobs.get(index);
@@ -181,7 +181,7 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
         }
         log.warn("手動把爬蟲任務 {} ({}) 標為 FAILED", jobId, job.getDescription());
         spiderJobRepository.markFailed(List.of(jobId), MANUAL_FAILED_MESSAGE, LocalDateTime.now());
-        notificationStreamService.publishSpiderJobs(getActive());
+        eventStreamService.publishSpiderJobs(getActive());
         return spiderJobRepository.findById(jobId).map(spiderJobMapper::toDomain).orElse(null);
     }
 
@@ -228,7 +228,7 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
                 log.info("爬蟲任務 {} ({}) 已不在排隊中，不執行", job.jobId(), job.description());
                 return;
             }
-            notificationStreamService.publishSpiderJobs(getActive());
+            eventStreamService.publishSpiderJobs(getActive());
             message = task.run();
             status = Global.SpiderJobStatus.SUCCESS;
         } catch (Throwable e) {
@@ -248,7 +248,7 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
         int updated;
         try {
             updated = spiderJobRepository.finish(job.jobId(), status.name(), message, LocalDateTime.now());
-            notificationStreamService.publishSpiderJobs(getActive());
+            eventStreamService.publishSpiderJobs(getActive());
         } catch (RuntimeException e) {
             log.error("更新爬蟲任務 {} 的結束狀態失敗", job.jobId(), e);
             return;

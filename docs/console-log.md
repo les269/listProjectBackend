@@ -1,6 +1,6 @@
 # 網頁主控台（Console Log）
 
-前端可即時顯示後端主控台的內容。後端把所有經過 logback 的輸出保存在記憶體，提供補抓用的 API，並透過現有 SSE 推送新增的行。
+前端可即時顯示後端主控台的內容。後端把所有經過 logback 的輸出保存在記憶體，提供補抓用的 API，並透過主控台專用的 SSE 推送新增的行。
 內容只存在記憶體中：最多保留最近 2000 行，重啟即清空，不寫入資料庫。
 
 ## 收集範圍
@@ -19,12 +19,14 @@
 
 回傳 `ConsoleLogTO[]`，依 `seq` 由小到大排序；沒有新內容時回傳空陣列。
 
-### 即時：`GET /api/notification/stream` 的 `console-log` 事件
+### 即時：`GET /api/console-log/stream`（SSE，事件名稱 `console-log`）
 
-- 使用現有的通知 SSE 連線，不需要另外開連線。
+- 主控台專用的連線，與通知用的 `/api/notification/stream` 分開，量大的 log 不會推給沒在看主控台的頁面。只在主控台頁開啟時連線，離開頁面（`ngOnDestroy`）時呼叫 `close()`。
+- 沒有任何連線時，後端不推送也不保留待推內容，連上後一律先用 `recent` 補抓。
 - 新增的行約每 500ms 批次送出一次，`data` 為 `ConsoleLogTO[]`，依 `seq` 由小到大排序；沒有新內容時不送。
 - 只推送該次之後新增的行，不包含連線前的歷史內容，因此需要搭配 `recent` 使用。
-- 同一條連線也會送出 `notification` 與 `spider-job` 事件，各自用 `addEventListener` 監聽即可。
+- 這條連線只會送出 `console-log` 事件，另外每 25 秒送一次心跳註解行，維持連線不被中斷。
+- 瀏覽器對同一個後端最多同時開 6 條 HTTP/1.1 連線（所有分頁共用），主控台頁會同時使用通知與主控台兩條 SSE，因此不要同時開太多個主控台分頁。
 
 ## `ConsoleLogTO`
 
@@ -78,7 +80,7 @@ export interface ConsoleLogTO {
 5. 可能有缺漏：斷線太久，或後端在短時間內輸出超過 2000 行時，最舊的行已經被丟掉了。如果補抓到的第一筆 `seq` 大於 `lastSeq + 1`，可以在畫面上插入一行「中間有 N 行已不在緩衝中」。
 
 ```ts
-const source = new EventSource(`${baseUrl}/api/notification/stream`);
+const source = new EventSource(`${baseUrl}/api/console-log/stream`); // ngOnDestroy 時 source.close()
 let lastSeq = 0;
 let synced = false;
 let pending: ConsoleLogTO[] = [];

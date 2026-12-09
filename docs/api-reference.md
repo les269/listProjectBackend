@@ -99,6 +99,7 @@
 | 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
 | --- | --- | --- | --- | --- |
 | GET | `/api/console-log/recent` | 取得記憶體中的主控台 log (`getRecent`) | `Query: afterSeq: Long`（選填） | `List<ConsoleLogTO>` |
+| GET | `/api/console-log/stream` | 主控台 SSE 推播 (`stream`) | 無 | `SseEmitter` |
 
 ### NotificationController
 
@@ -503,7 +504,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `LsbException` 由全域處理器依例外中的狀態碼回傳文字訊息；其他錯誤未在此宣告為固定格式。
 - 請求被網站的驗證頁擋下時回傳 HTTP 428 與 JSON `{type, host, url, message}`，`type` 為 `CHALLENGE_REQUIRED`。所有爬蟲遇到時都立即停止並寫入通知；Dataset 刷新的多筆爬蟲不回傳 428，而是保存已完成的部分；分頁爬蟲在背景執行，改為任務 `FAILED`；詳見 [Host 憑證與驗證通知](host-credential.md)。
 - `GET /api/notification/stream` 為 `text/event-stream`，新增或更新通知時送出名稱為 `notification` 的事件；爬蟲背景任務送出、開始、結束時送出名稱為 `spider-job` 的事件，內容為目前所有進行中任務的完整清單。
-- 主控台 log：後端所有經過 logback 的輸出（與主控台相同，含 `org.hibernate.SQL`）保存在記憶體中，只保留最近 2000 行，重啟即清空，不寫入資料庫。`GET /api/console-log/recent` 回傳 `seq` 大於 `afterSeq` 的行（未帶則回傳全部），依 `seq` 遞增。之後新增的行約每 500ms 批次由 `/api/notification/stream` 送出名稱為 `console-log` 的事件。前端開頁時先呼叫 `recent`，重連後以最後收到的 `seq` 補抓。詳見 [網頁主控台](console-log.md)。
+- 主控台 log：後端所有經過 logback 的輸出（與主控台相同，含 `org.hibernate.SQL`）保存在記憶體中，只保留最近 2000 行，重啟即清空，不寫入資料庫。`GET /api/console-log/recent` 回傳 `seq` 大於 `afterSeq` 的行（未帶則回傳全部），依 `seq` 遞增。之後新增的行約每 500ms 批次由主控台專用的 `GET /api/console-log/stream`（`text/event-stream`）送出名稱為 `console-log` 的事件，與 `/api/notification/stream` 分開；沒有連線時不推送。前端開頁時先呼叫 `recent`，重連後以最後收到的 `seq` 補抓。詳見 [網頁主控台](console-log.md)。
 
 ## 呼叫範例
 

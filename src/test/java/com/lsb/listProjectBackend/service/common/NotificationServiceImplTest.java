@@ -4,6 +4,7 @@ import com.lsb.listProjectBackend.domain.common.NotificationCreateTO;
 import com.lsb.listProjectBackend.entity.dynamic.common.Notification;
 import com.lsb.listProjectBackend.mapper.common.NotificationMapperImpl;
 import com.lsb.listProjectBackend.repository.dynamic.common.NotificationRepository;
+import com.lsb.listProjectBackend.service.stream.EventStreamService;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
 
@@ -18,9 +19,9 @@ import static org.mockito.Mockito.*;
 
 class NotificationServiceImplTest {
     private final NotificationRepository repository = mock(NotificationRepository.class);
-    private final NotificationStreamService stream = mock(NotificationStreamService.class);
+    private final EventStreamService eventStreamService = mock(EventStreamService.class);
     private final NotificationServiceImpl service = new NotificationServiceImpl(repository,
-            new NotificationMapperImpl(), stream);
+            new NotificationMapperImpl(), eventStreamService);
 
     @Test
     void recurrenceMergesIntoExistingNotificationAndMarksItUnread() {
@@ -35,7 +36,7 @@ class NotificationServiceImplTest {
         assertEquals(1, saved.occurrenceCount());
         assertNull(saved.readTime());
         assertEquals("latest", saved.message());
-        verify(stream).publish(List.of(saved));
+        verify(eventStreamService).publishNotifications(List.of(saved));
     }
 
     @Test

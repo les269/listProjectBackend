@@ -5,6 +5,7 @@ import ch.qos.logback.classic.LoggerContext;
 import com.lsb.listProjectBackend.config.log.ConsoleLogAppender;
 import com.lsb.listProjectBackend.config.log.ConsoleLogBuffer;
 import com.lsb.listProjectBackend.domain.common.ConsoleLogTO;
+import com.lsb.listProjectBackend.service.stream.ConsoleLogStreamService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -13,12 +14,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /** ConsoleLogBuffer 是全域 static，其他測試也會寫入，因此只比較測試開始後新增的部分。 */
 class ConsoleLogServiceImplTest {
-    private final NotificationStreamService notificationStreamService = mock(NotificationStreamService.class);
-    private final ConsoleLogServiceImpl consoleLogService = new ConsoleLogServiceImpl(notificationStreamService);
+    private final ConsoleLogStreamService consoleLogStreamService = mock(ConsoleLogStreamService.class);
+    private final ConsoleLogServiceImpl consoleLogService = new ConsoleLogServiceImpl(consoleLogStreamService);
 
     @AfterEach
     void tearDown() {
@@ -56,16 +58,30 @@ class ConsoleLogServiceImplTest {
     @SuppressWarnings("unchecked")
     void pushPendingPublishesNewEntriesOnce() {
         consoleLogService.shutdown();
+        when(consoleLogStreamService.hasSubscribers()).thenReturn(true);
         consoleLogService.pushPending();
-        clearInvocations(notificationStreamService);
+        clearInvocations(consoleLogStreamService);
         ConsoleLogBuffer.add(LocalDateTime.now(), "WARN", "test", "main", "pushed", null);
 
         consoleLogService.pushPending();
         consoleLogService.pushPending();
 
         ArgumentCaptor<List<ConsoleLogTO>> captor = ArgumentCaptor.forClass(List.class);
-        verify(notificationStreamService, times(1)).publishConsoleLogs(captor.capture());
+        verify(consoleLogStreamService, times(1)).publish(captor.capture());
         assertEquals("pushed", captor.getValue().getLast().message());
+    }
+
+    @Test
+    void pushPendingSkipsWhenNoSubscriberAndDoesNotReplayLater() {
+        consoleLogService.shutdown();
+        when(consoleLogStreamService.hasSubscribers()).thenReturn(false);
+        ConsoleLogBuffer.add(LocalDateTime.now(), "INFO", "test", "main", "unseen", null);
+        consoleLogService.pushPending();
+
+        when(consoleLogStreamService.hasSubscribers()).thenReturn(true);
+        consoleLogService.pushPending();
+
+        verify(consoleLogStreamService, never()).publish(any());
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.lsb.listProjectBackend.service.common;
 
 import com.lsb.listProjectBackend.config.log.ConsoleLogBuffer;
 import com.lsb.listProjectBackend.domain.common.ConsoleLogTO;
+import com.lsb.listProjectBackend.service.stream.ConsoleLogStreamService;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 
@@ -15,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 public class ConsoleLogServiceImpl implements ConsoleLogService {
     private static final long PUSH_INTERVAL_MS = 500;
 
-    private final NotificationStreamService notificationStreamService;
+    private final ConsoleLogStreamService consoleLogStreamService;
     private final ScheduledExecutorService pushScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "console-log-push");
         thread.setDaemon(true);
@@ -24,8 +25,8 @@ public class ConsoleLogServiceImpl implements ConsoleLogService {
     /** 啟動時的最後推送序號 */
     private long lastPushedSeq = ConsoleLogBuffer.getLastSeq();
 
-    public ConsoleLogServiceImpl(NotificationStreamService notificationStreamService) {
-        this.notificationStreamService = notificationStreamService;
+    public ConsoleLogServiceImpl(ConsoleLogStreamService consoleLogStreamService) {
+        this.consoleLogStreamService = consoleLogStreamService;
         // 啟動後就開始排程推送，定時執行pushPending
         pushScheduler.scheduleWithFixedDelay(this::pushPending, PUSH_INTERVAL_MS, PUSH_INTERVAL_MS,
                 TimeUnit.MILLISECONDS);
@@ -38,11 +39,16 @@ public class ConsoleLogServiceImpl implements ConsoleLogService {
 
     void pushPending() {
         try {
+            if (!consoleLogStreamService.hasSubscribers()) {
+                // 沒人在看就不序列化；之後連上的前端會先用 getRecent 補抓
+                lastPushedSeq = ConsoleLogBuffer.getLastSeq();
+                return;
+            }
             List<ConsoleLogTO> pending = ConsoleLogBuffer.getAfter(lastPushedSeq);
             if (!pending.isEmpty()) {
                 // 只要有新 log 就推送，避免前端漏掉。即使前端斷線，重連後也會補抓。
                 lastPushedSeq = pending.getLast().seq();
-                notificationStreamService.publishConsoleLogs(pending);
+                consoleLogStreamService.publish(pending);
             }
         } catch (RuntimeException e) {
             // 例外若往外拋，排程會停止，之後就不再推送
