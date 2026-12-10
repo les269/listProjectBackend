@@ -175,6 +175,9 @@ public class Global {
         ZH_JP_CONVERTER_UTIL
     }
 
+    /**
+     * 時區選項：GMT_* 為固定偏移，沒有夏令時間；地區時區使用 IANA 名稱，會依夏令時間自動調整。
+     */
     public enum Timezones {
         GMT_M12("GMT-12:00"),
         GMT_M11("GMT-11:00"),
@@ -200,7 +203,16 @@ public class Global {
         GMT_P09("GMT+09:00"),
         GMT_P10("GMT+10:00"),
         GMT_P11("GMT+11:00"),
-        GMT_P12("GMT+12:00");
+        GMT_P12("GMT+12:00"),
+        UTC("UTC"),
+        ASIA_TAIPEI("Asia/Taipei"),
+        ASIA_TOKYO("Asia/Tokyo"),
+        ASIA_SHANGHAI("Asia/Shanghai"),
+        ASIA_HONG_KONG("Asia/Hong_Kong"),
+        AMERICA_NEW_YORK("America/New_York"),
+        AMERICA_CHICAGO("America/Chicago"),
+        AMERICA_LOS_ANGELES("America/Los_Angeles"),
+        EUROPE_LONDON("Europe/London");
 
         private final String value;
 

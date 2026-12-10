@@ -139,10 +139,28 @@ class LocalScheduleCalculatorTest {
         assertEquals(ZoneId.systemDefault(), LocalScheduleCalculator.resolveZone(null));
         assertEquals("GMT+08:00", LocalScheduleCalculator.resolveZone(Global.Timezones.GMT_P08).getId());
         assertEquals("GMT-12:00", LocalScheduleCalculator.resolveZone(Global.Timezones.GMT_M12).getId());
+        assertEquals("America/New_York",
+                LocalScheduleCalculator.resolveZone(Global.Timezones.AMERICA_NEW_YORK).getId());
         // 所有列舉值都必須能轉成 ZoneId
         for (Global.Timezones timezone : Global.Timezones.values()) {
             LocalScheduleCalculator.resolveZone(timezone);
         }
+    }
+
+    @Test
+    void regionTimezoneFollowsDaylightSaving() {
+        // 2026-03-08 美東 02:00 跳到 03:00：當天 02:30 不存在而順延到 03:30，隔天回到 02:30
+        ZonedDateTime now = LocalDateTime.parse("2026-03-06T00:00").atZone(ZoneId.of("America/New_York"));
+        assertEquals(List.of(LocalDateTime.parse("2026-03-06T02:30"), LocalDateTime.parse("2026-03-07T02:30"),
+                LocalDateTime.parse("2026-03-08T03:30"), LocalDateTime.parse("2026-03-09T02:30")),
+                LocalScheduleCalculator.preview(Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
+                        LocalDateTime.parse("2026-03-06T02:30"), Global.Timezones.AMERICA_NEW_YORK, 4, now));
+        // 當地時間固定 09:30，實際時刻隨夏令時間改變：冬令為台灣 22:30，夏令為台灣 21:30
+        ZoneId newYork = LocalScheduleCalculator.resolveZone(Global.Timezones.AMERICA_NEW_YORK);
+        assertEquals(at("2026-12-09T22:30").toInstant(),
+                LocalDateTime.parse("2026-12-09T09:30").atZone(newYork).toInstant());
+        assertEquals(at("2026-07-09T21:30").toInstant(),
+                LocalDateTime.parse("2026-07-09T09:30").atZone(newYork).toInstant());
     }
 
     @Test

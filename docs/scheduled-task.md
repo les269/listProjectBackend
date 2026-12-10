@@ -84,12 +84,15 @@ ONCE 搭配 `forceRunOnStartup = true` 時，啟動時的那次執行就算是�
 
 ## 時區
 
-`timeZone` 使用 `Global.Timezones`（`GMT_M12` ~ `GMT_P12`），DB 存 enum 名稱，計算時透過 `toZoneId()` 轉成 `GMT+08:00` 這類固定偏移時區。
+`timeZone` 使用 `Global.Timezones`，DB 存 enum 名稱，計算時透過 `toZoneId()` 轉成 ZoneId。有兩類選項：
+
+- 固定偏移：`GMT_M12` ~ `GMT_P12`，轉成 `GMT+08:00` 這類時區，沒有夏令時間。
+- 地區時區：`UTC`、`ASIA_TAIPEI`、`ASIA_TOKYO`、`ASIA_SHANGHAI`、`ASIA_HONG_KONG`、`AMERICA_NEW_YORK`、`AMERICA_CHICAGO`、`AMERICA_LOS_ANGELES`、`EUROPE_LONDON`，轉成 `America/New_York` 這類 IANA 時區，會依夏令時間自動調整。
 
 - **留空**：使用伺服器時區（`ZoneId.systemDefault()`），每次計算時重新取得。伺服器時區在啟動時固定為 `Asia/Taipei`（`Global.SERVER_TIME_ZONE`），不受部署機器的時區設定影響。
-- **不合法的值**：例如 `Asia/Taipei` 不是 enum 名稱，JSON 反序列化就會失敗，回傳 400。
-- **固定偏移，沒有日光節約時間**：一年四季的偏移都相同。有夏令時間的地區需要自行切換偏移。
-- **`startTime`、`nextRunTime`、預覽時間**：都是該時區的當地時間，不含偏移資訊。預覽回應的 `timeZone` 是實際使用的 ZoneId，`GMT_P00` 會顯示為 `GMT`。
+- **不合法的值**：必須傳 enum 名稱，例如 `ASIA_TAIPEI`。傳 `Asia/Taipei` 這種 ZoneId 字串時 JSON 反序列化會失敗，回傳 400。
+- **夏令時間**：選地區時區時，當地執行時刻固定，實際時間點隨夏令時間改變。例如 `AMERICA_NEW_YORK` 每天 09:30，冬令是台灣 22:30，夏令是台灣 21:30。切換當天不存在的時間（例如春天的 02:30）會順延一小時，隔天恢復原本的時刻；重複的時間取較早的那一次。
+- **`startTime`、`nextRunTime`、預覽時間**：都是該時區的當地時間，不含偏移資訊。預覽回應的 `timeZone` 是實際使用的 ZoneId，`GMT_P00` 會顯示為 `GMT`，`AMERICA_NEW_YORK` 會顯示為 `America/New_York`。
 - **修改時區**：`startTime` 保留同樣的當地時間，只是改用新的時區解讀，所以實際執行的時間點會改變。例如 `18:30` 從 `GMT_P08` 改為 `GMT_P00`，會從台灣 18:30 變成台灣隔天 02:30。
 - **執行紀錄時間**：`lastRunTime`、執行紀錄的 `startTime`/`endTime`、`createdTime`/`updatedTime` 一律是伺服器時區，與任務的 `timeZone` 無關。
 

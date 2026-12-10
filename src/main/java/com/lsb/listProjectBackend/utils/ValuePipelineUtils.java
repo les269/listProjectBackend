@@ -431,19 +431,22 @@ public class ValuePipelineUtils {
                     var format = timeFormat.getFormat();
                     var timezones = timeFormat.getTimezones();
                     var formatParsed = timeFormat.getFormatParsed();
+                    var sourceTimezones = timeFormat.getSourceTimezones();
                     var skipTimezoneConversion = timeFormat.isSkipTimezoneConversion();
                     if (pipelineValue instanceof List<?> list) {
                         pipelineValue = list.stream()
                                 .map(x -> skipTimezoneConversion
-                                        ? DateUtils.convertTimeFormat(String.valueOf(x), formatParsed, format)
+                                        ? DateUtils.convertTimeFormat(String.valueOf(x), formatParsed, format,
+                                                sourceTimezones)
                                         : DateUtils.convertTimeFormatWithTimeZone(String.valueOf(x), formatParsed,
-                                                format, timezones))
+                                                format, sourceTimezones, timezones))
                                 .toList();
                     } else {
                         pipelineValue = skipTimezoneConversion
-                                ? DateUtils.convertTimeFormat(String.valueOf(pipelineValue), formatParsed, format)
+                                ? DateUtils.convertTimeFormat(String.valueOf(pipelineValue), formatParsed, format,
+                                        sourceTimezones)
                                 : DateUtils.convertTimeFormatWithTimeZone(String.valueOf(pipelineValue),
-                                        formatParsed, format, timezones);
+                                        formatParsed, format, sourceTimezones, timezones);
                     }
                 }
                 break;

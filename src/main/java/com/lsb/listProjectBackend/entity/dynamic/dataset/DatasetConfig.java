@@ -24,6 +24,7 @@ public class DatasetConfig {
     private String spiderText;
     /** pagination 類型來源：spider_pagination_data 的 spiderPaginationId，dataId 作為主鍵。 */
     private String spiderPaginationId;
+    private String spiderPaginationGroupId;
     /** pagination 類型：從分頁資料讀取詳細頁 URL 的 key 或 JsonPath；空白時改以主鍵執行 Spider。 */
     private String urlKey;
     /** 套用在群組資料上的過濾條件，需全部成立；空白時不過濾。 */
