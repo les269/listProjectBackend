@@ -40,7 +40,7 @@ public final class LocalScheduleCalculator {
         };
     }
 
-    /** Global.Timezones 為固定 GMT 偏移，沒有日光節約時間；空值使用伺服器時區。 */
+    /** GMT_* 為固定偏移，地區時區會依夏令時間調整；空值使用伺服器時區。 */
     public static ZoneId resolveZone(Global.Timezones timeZone) {
         return timeZone == null ? ZoneId.systemDefault() : timeZone.toZoneId();
     }
