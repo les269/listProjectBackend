@@ -11,6 +11,7 @@
 - `Query` 是 URL 查詢參數；`Path` 是路徑變數；`Body` 是請求本文；`Part` 是 multipart 欄位。Body 後方名稱為 Java 參數名稱，不代表 JSON 需要同名外層物件。
 - 除另有標註，Query、Path、Body 與 Part 參數均依 Spring 註解預設為必填。物件內部欄位的必填與驗證規則需參照 DTO、Service 與 OpenAPI。
 - JSON Body 使用 `Content-Type: application/json`；`List<T>` 對應 JSON 陣列，`Map<K,V>` 對應物件。
+- 時間欄位：`Instant` 是 UTC 時間點，JSON 為帶 `Z` 的 ISO 字串（例如 `2026-12-12T01:30:00Z`），送出時也必須帶 `Z` 或 offset，不帶 offset 回傳 400。`LocalDateTime` 只用於牆上時間（排程的 `startTime`），不帶 offset。見 [時間與時區約定](time-zone.md)。
 - 回傳欄列出 Java 宣告型別：`void` 表示無回應本文，`ResponseEntity<T>` 的本文為 `T`。`String` 可能是文字或已序列化 JSON，應以實際端點為準，並非統一回應封裝。
 
 ## 模組索引
@@ -110,7 +111,7 @@
 | GET | `/api/notification/all` | 查詢清單 (`getAll`) | 無 | `List<NotificationTO>` |
 | GET | `/api/notification/unread-count` | 未讀數 (`getUnreadCount`) | 無 | `long` |
 | POST | `/api/notification/read` | 指定通知標為已讀 (`read`) | `Body: notificationIds: List<String>` | `void` |
-| POST | `/api/notification/read-all` | 全部已讀 (`readAll`) | `Query: before: LocalDateTime`（選填） | `void` |
+| POST | `/api/notification/read-all` | 全部已讀 (`readAll`) | `Query: before: Instant`（選填，UTC，例如 `2026-12-12T01:30:00Z`） | `void` |
 | GET | `/api/notification/stream` | SSE 推播 (`stream`) | 無 | `SseEmitter` |
 
 ### ReplaceValueMapController
@@ -496,6 +497,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `POST /api/api-config/singalCallApi` 保留現有拼字；本文為 `{"apiId":"example","json":{"id":"123"}}`。`json` 提供儲存設定的模板代入資料；詳見 [API request 設定](api-request-config.md)。
 - `POST /api/api-config/delete` 仍以 JSON Body 傳入設定物件；並非 DELETE 或 Query 參數。
 - `GET /api/dataset/refresh`、`GET /api/group-dataset/refresh`與 `GET /api/disk/refresh` 具有更新行為；請依實際用途呼叫。
+- `system_time_zone` 只接受 `Global.Timezones` 的名稱（例如 `ASIA_TAIPEI`），其他值經 `/api/setting/update`（`/update/all`）寫入時回傳 400 `SYSTEM_TIME_ZONE_INVALID`。值改變時，沒有設定時區的排程任務會重新排程。
 - 有爬蟲背景任務進行中時，`POST /api/setting/changeDatabase`、改變 `current_dynamic_database` 值的 `/api/setting/update`（`/update/all`）與 `POST /api/sys/refresh-dynamic-datasource` 回傳 409。
 - 檔案移動、開啟目錄與瀏覽器視窗操作發生在後端電腦。`/api/file/delete` 嘗試移至垃圾桶；非本地 UNC 路徑會被拒絕。
 - `POST /api/local-scheduled-task/run` 不等待執行完成；任務不存在回傳 404，執行中回傳 409。排程設定、時區或任務參數不合法時，`update` 與 `schedule/preview` 回傳 400。手動執行對停用中的任務也有效。

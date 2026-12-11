@@ -17,13 +17,14 @@
     "enabled": true,
     "successMessage": "Done"
   },
-  "createdTime": "2026-11-09T10:00:00",
-  "updatedTime": "2026-11-10T12:30:00"
+  "createdTime": "2026-11-09T10:00:00Z",
+  "updatedTime": "2026-11-10T12:30:00Z"
 }
 ```
 
-`createdTime` and `updatedTime` are optional `LocalDateTime` fields serialized as ISO date-time strings,
-consistent with the other backend configurations. Hibernate generates the creation time on insert
+`createdTime` and `updatedTime` are optional `Instant` fields serialized as UTC ISO strings with `Z`
+(for example `2026-11-09T10:00:00Z`), consistent with the other backend configurations. Values without
+an offset are rejected; see [時間與時區約定](time-zone.md). Hibernate generates the creation time on insert
 and the update time on insert/update; creation time is not updated. The old `date` field is removed.
 Optional settings remain optional, with no editor defaults imposed by the backend.
 Both `httpParams` and `bodyFormFields` use `ApiRequestQueryParam` entries with

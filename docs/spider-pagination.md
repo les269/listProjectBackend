@@ -111,7 +111,7 @@ Body 為 `SpiderPaginationTO`（尚未儲存的設定也可以），使用 `para
 - `NONE` 不設該項限制；`force=true` 略過期限與間隔。
 
 判定不執行的群組直接跳過，不發出任何請求，既有資料保持不變。
-時間沿用後端 `LocalDateTime` 與伺服器時間，日期範圍含起點與終點，數字與時間步長需為正數。
+時間參數的 `startTime`、`endTime`、`lastUpdateDate` 與 `USE_PARAM` 解析出的截止時間，都是系統時區（`setting.system_time_zone`）的當地時間；`CURRENT_DATE` 等「現在」也以系統時區計算。`lastSuccessTime` 存的是 UTC 時間點，判斷更新時會先轉成系統時區的當地時間再比較。見 [時間與時區約定](time-zone.md)。日期範圍含起點與終點，數字與時間步長需為正數。
 
 ## 既有資料庫
 

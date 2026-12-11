@@ -33,7 +33,7 @@
 | 欄位 | 型別 | 說明 |
 | --- | --- | --- |
 | `seq` | `number` | 由 1 起遞增的序號，後端重啟後從 1 重新開始 |
-| `time` | `string` | 後端本地時間，ISO 格式但不帶時區，例如 `2026-12-09T01:42:43.5157037` |
+| `time` | `string` | UTC 時間點，ISO 格式帶 `Z`，例如 `2026-12-09T01:42:43.515703700Z` |
 | `level` | `string` | `TRACE` / `DEBUG` / `INFO` / `WARN` / `ERROR` |
 | `logger` | `string` | logger 全名，例如 `org.hibernate.SQL`、`com.lsb.listProjectBackend.service.spider.SpiderExecutionService` |
 | `thread` | `string` | 執行緒名稱，例如 `main`、`tomcat-handler-9`、`spider-job-1` |
@@ -46,7 +46,7 @@
 [
   {
     "seq": 48,
-    "time": "2026-12-09T01:42:43.5157037",
+    "time": "2026-12-09T01:42:43.515703700Z",
     "level": "DEBUG",
     "logger": "org.hibernate.SQL",
     "thread": "tomcat-handler-9",
