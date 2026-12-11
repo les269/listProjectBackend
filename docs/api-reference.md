@@ -211,10 +211,13 @@
 file／folder 來源路徑不存在時不更新清單。開啟群組自動下載時，只下載這一筆的圖片。
 
 `DatasetConfig.type = "pagination"` 的來源為 SpiderPagination：`spiderPaginationId` 指定
-`spider_pagination_data` 的分頁設定，以 `dataId` 為主鍵（同一 dataId 出現在多個 groupId 時取第一筆）；
-`urlKey`（普通 key 或 JSONPath）從該筆 `data` 讀取詳細頁 URL，有值時以 URL 執行預設 Spider 並寫入
-`__item_url`，空白或取不到時改以主鍵執行。Dataset 刷新只讀取已儲存的分頁資料，不會執行分頁爬蟲；
-請先呼叫 `POST /api/spider/execute-pagination`。舊欄位 `scrapyPagination` 已移除，讀取時忽略。
+`spider_pagination_data` 的分頁設定，以 `dataId` 為主鍵；`spiderPaginationGroupIds`（`List<String>`）
+只讀取這些 groupId，null 時讀取全部，不要送空 list。同一 dataId 出現在多個 groupId 時取 list 中排在前面的
+groupId（null 時依 groupId 字串排序）。`urlKey`（普通 key 或 JSONPath）從該筆 `data` 讀取詳細頁 URL，
+有值時以 URL 執行預設 Spider 並寫入 `__item_url`，空白或取不到時改以主鍵執行。
+一般刷新時先以 `force = false` 執行這些 groupId 的分頁爬蟲，再讀取分頁資料；分頁爬蟲失敗時整個刷新失敗。
+單筆刷新不執行分頁爬蟲。舊欄位 `scrapyPagination` 已移除，讀取時忽略。
+詳見 [Group Dataset Spider](group-dataset-spider.md#分頁-dataset-來源)。
 
 Dataset 過濾、群組共用欄位與群組刷新見 [群組管理 Dataset](group-dataset-filter.md)。
 

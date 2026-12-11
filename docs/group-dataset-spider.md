@@ -98,13 +98,21 @@ Scrapy 的 `name` 指向 `scrapy_config`，Spider 的 `spiderId` 指向另一張
 `DatasetConfig.scrapyPagination` 已移除（舊 JSON 讀取時忽略），pagination 類型改用
 SpiderPagination：
 
-- `spiderPaginationId`：讀取 `spider_pagination_data`，以 `dataId` 為主鍵；同一 dataId
-  出現在多個 groupId 時保留第一筆。未設定時沒有來源資料。
+- `spiderPaginationId`：讀取 `spider_pagination_data`，以 `dataId` 為主鍵。未設定時沒有來源資料。
+- `spiderPaginationGroupIds`：只讀取這些 groupId 的資料，null 時讀取全部 groupId；不存在的
+  groupId 忽略，重複的去除。同一 dataId 出現在多個 groupId 時，取 list 中排在前面的 groupId；
+  null 時依 groupId 字串排序取第一筆。只屬於其他 groupId 的主鍵會在一般刷新時從資料集移除，
+  單筆刷新時也視為不屬於此資料集。
 - `urlKey`：普通 key 或 JSONPath，從分頁資料的 `data` 讀取詳細頁 URL（單元素列表取該元素）。
   有值時以 URL 執行預設 Spider，並寫入 `__item_url`；空白或取不到時改以主鍵執行。
-- Dataset 刷新只查詢一次已儲存的分頁資料，不會觸發分頁爬蟲；資料需先由
-  `POST /api/spider/execute-pagination` 產生。舊 `scrapyPagination` 名稱無法自動對應，
-  需重新設定這兩個欄位。
+- 一般刷新時先執行分頁爬蟲，範圍為 `spiderPaginationGroupIds`（null 為全部參數組），
+  再讀取分頁資料、爬詳細頁：
+  - 以 `force = false` 執行，依分頁設定的 `updateControl` 判斷每組是否重抓。
+  - 目前參數組合產生不出的 groupId 略過，不報錯；全部都產生不出時不發出請求，直接讀取已儲存的資料。
+  - 分頁爬蟲失敗時整個刷新失敗，不爬詳細頁；已抓到的分頁資料照常保存。
+  - 單筆刷新（`quick-refresh`）不執行分頁爬蟲，只讀取已儲存的資料。
+- 舊 `scrapyPagination` 名稱無法自動對應，需重新設定 `spiderPaginationId` 與 `urlKey`。
+  規格見 [spec/dataset-pagination-group.md](../spec/dataset-pagination-group.md)。
 
 ## 2026-11-25 前端交接核對結果
 

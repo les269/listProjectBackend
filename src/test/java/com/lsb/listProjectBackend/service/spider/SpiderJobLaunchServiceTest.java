@@ -1,6 +1,8 @@
 package com.lsb.listProjectBackend.service.spider;
 
 import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.domain.dataset.DatasetTO;
+import com.lsb.listProjectBackend.entity.dynamic.dataset.DatasetConfig;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobRequest;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationTO;
@@ -82,6 +84,39 @@ class SpiderJobLaunchServiceTest {
         assertEquals(2, jobs.size());
         assertEquals(List.of("DATASET:a"), jobs.get(0).lockKeys());
         assertEquals(List.of("DATASET:b"), jobs.get(1).lockKeys());
+    }
+
+    @Test
+    void paginationDatasetAlsoLocksItsPagination() throws Exception {
+        var paginationConfig = new DatasetConfig();
+        paginationConfig.setType(Global.DatasetConfigType.pagination);
+        paginationConfig.setSpiderPaginationId("p1");
+        var blankPaginationConfig = new DatasetConfig();
+        blankPaginationConfig.setType(Global.DatasetConfigType.pagination);
+        var textConfig = new DatasetConfig();
+        textConfig.setType(Global.DatasetConfigType.text);
+        textConfig.setSpiderPaginationId("p2");
+        when(datasetService.getDatasetListByNameList(List.of("a", "b", "c"))).thenReturn(List.of(
+                new DatasetTO("a", paginationConfig, null, null), new DatasetTO("b", blankPaginationConfig, null, null),
+                new DatasetTO("c", textConfig, null, null)));
+
+        List<SpiderJobTO> jobs = service.launchDatasetListRefresh(List.of("a", "b", "c"));
+
+        assertEquals(List.of("DATASET:a", "PAGINATION:p1"), jobs.get(0).lockKeys());
+        assertEquals(List.of("DATASET:b"), jobs.get(1).lockKeys());
+        assertEquals(List.of("DATASET:c"), jobs.get(2).lockKeys());
+    }
+
+    @Test
+    void singleDatasetRefreshUsesSameLocks() throws Exception {
+        var paginationConfig = new DatasetConfig();
+        paginationConfig.setType(Global.DatasetConfigType.pagination);
+        paginationConfig.setSpiderPaginationId("p1");
+        when(datasetService.existDataset("a")).thenReturn(true);
+        when(datasetService.getDatasetListByNameList(List.of("a")))
+                .thenReturn(List.of(new DatasetTO("a", paginationConfig, null, null)));
+
+        assertEquals(List.of("DATASET:a", "PAGINATION:p1"), service.launchDatasetRefresh("a").lockKeys());
     }
 
     @Test

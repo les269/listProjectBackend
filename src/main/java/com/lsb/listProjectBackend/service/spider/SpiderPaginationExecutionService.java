@@ -75,6 +75,52 @@ public class SpiderPaginationExecutionService {
             }
             records = dataService.getBySpiderPaginationIdAndGroupId(spiderPaginationId, targetGroupId);
         }
+        return executeCombinations(context, combinations, records);
+    }
+
+    /**
+     * 只執行產生指定 groupId 的參數組，供 Dataset 刷新使用。
+     * 與單一 groupId 的執行不同，目前參數組合產生不出的 groupId 直接略過，不拋出錯誤；
+     * 全部都產生不出時不發出任何請求，回傳空清單。
+     *
+     * @param targetGroupIds 要執行的 groupId 清單；空清單時執行全部參數組
+     */
+    public List<SpiderPaginationDataTO> executeGroups(String spiderPaginationId, boolean force,
+            List<String> targetGroupIds) throws Exception {
+        if (Utils.isEmpty(targetGroupIds)) {
+            return execute(spiderPaginationId, force);
+        }
+        ExecutionContext context = createExecutionContext(spiderPaginationId, force);
+        String groupIdTemplate = context.getConfig().getGroupIdTemplate();
+        Set<String> targets = new HashSet<>(targetGroupIds);
+        // 展開全部參數組合，用 groupIdTemplate 算出每組的 groupId，只留下指定的 groupId；
+        // 例如參數 year = [2025, 2026]、template = "anime-{{$.year}}"、指定 ["anime-2026"]
+        // 跟targetGroupIds比對保留當前參數組有的參數
+        List<Map<String, Object>> combinations = parameterService.expand(
+                context.getConfig().getParamSettings(), LocalDateTime.now())
+                .stream()
+                .filter(params -> targets.contains(JsonUtils.replaceValueByJsonPath(groupIdTemplate, params)))
+                .toList();
+        if (combinations.isEmpty()) {
+            return List.of();
+        }
+        // 實際會執行的 groupId（指定但產生不出的已被濾掉），只讀取這些 group 的既有資料
+        List<String> generatedGroupIds = combinations.stream()
+                .map(params -> JsonUtils.replaceValueByJsonPath(groupIdTemplate, params))
+                .distinct()
+                .toList();
+        List<SpiderPaginationDataTO> records = dataService.getBySpiderPaginationIdAndGroupIds(spiderPaginationId,
+                generatedGroupIds);
+        return executeCombinations(context, combinations, records);
+    }
+
+    /**
+     * 依序執行各組分頁，結束後（包含失敗時）批次儲存。
+     *
+     * @param records 這些參數組對應 groupId 的既有資料，用於更新控制與清理
+     */
+    private List<SpiderPaginationDataTO> executeCombinations(ExecutionContext context,
+            List<Map<String, Object>> combinations, List<SpiderPaginationDataTO> records) throws Exception {
         Map<String, Map<String, SpiderPaginationDataTO>> existing = new LinkedHashMap<>();
         records.forEach(record -> existing
                 .computeIfAbsent(record.groupId(), groupId -> new LinkedHashMap<>())
@@ -106,9 +152,9 @@ public class SpiderPaginationExecutionService {
     /**
      * 批次儲存本次結果；不保留歷史時，只清理完整抓取成功的參數組。
      *
-     * @param context 本次執行的 pagination ID、設定與連線資訊
-     * @param existing 資料庫既有資料；groupId → (dataId → 資料)
-     * @param pending 本次抓到、待寫入的資料；groupId → (dataId → 資料)，包含失敗組別已抓到的部分結果
+     * @param context         本次執行的 pagination ID、設定與連線資訊
+     * @param existing        資料庫既有資料；groupId → (dataId → 資料)
+     * @param pending         本次抓到、待寫入的資料；groupId → (dataId → 資料)，包含失敗組別已抓到的部分結果
      * @param completedGroups 本次已完整抓完所有分頁的 groupId，不包含被跳過或抓取失敗的組別
      * @return 本次寫入後的資料，包含資料庫產生的時間欄位
      */
@@ -170,7 +216,8 @@ public class SpiderPaginationExecutionService {
         pending.put(groupId, saved);
         while (Utils.isNotBlank(url)) {
             if (!visited.add(url)) {
-                throw new LsbException(ErrorCode.SPIDER_PAGINATION_REPEATED_URL, Map.of("groupId", groupId, "url", url));
+                throw new LsbException(ErrorCode.SPIDER_PAGINATION_REPEATED_URL,
+                        Map.of("groupId", groupId, "url", url));
             }
             DocumentContext result = fetchPage(context, url);
             // 直接使用擷取到的下一頁網址；沒有值或空列表時結束翻頁，單元素列表取該元素。

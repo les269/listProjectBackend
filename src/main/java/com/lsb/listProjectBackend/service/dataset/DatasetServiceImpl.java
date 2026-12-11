@@ -89,6 +89,11 @@ public class DatasetServiceImpl implements DatasetService {
         return datasetMapper.toDomain(datasetRepository.findById(name).orElse(null));
     }
 
+    @Override
+    public List<DatasetTO> getDatasetListByNameList(List<String> nameList) {
+        return datasetMapper.toDomainList(datasetRepository.findAllById(nameList));
+    }
+
     public DatasetDataTO getDatasetDataByName(String name) {
         return datasetDataMapper.toDomain(datasetDataRepository.findById(name).orElse(null));
     }
@@ -124,7 +129,15 @@ public class DatasetServiceImpl implements DatasetService {
                 var groupRows = groupDatasetDataRepository.findByGroupName(groupName);
                 datasetDataRepository.save(buildAllTypeDatasetData(dataset, groupConfig, groupRows));
             }
-            case file, folder, text, pagination -> doSpider(name, datasetConfig, configDatasetType);
+            case file, folder, text -> doSpider(name, datasetConfig, configDatasetType);
+            case pagination -> {
+                // 先更新分頁資料再讀取；失敗時直接拋出，整個刷新失敗，不用舊清單繼續爬
+                if (Utils.isNotBlank(datasetConfig.getSpiderPaginationId())) {
+                    spiderService.executePaginationGroups(datasetConfig.getSpiderPaginationId(), false,
+                            datasetConfig.getSpiderPaginationGroupIds());
+                }
+                doSpider(name, datasetConfig, configDatasetType);
+            }
         }
 
         endTime = System.currentTimeMillis();
@@ -423,19 +436,33 @@ public class DatasetServiceImpl implements DatasetService {
 
     /**
      * 讀取 SpiderPagination 已儲存的資料，回傳 dataId → 詳細頁 URL（未設定 urlKey 或取不到時為 null）。
-     * 只查詢一次資料庫，之後皆為記憶體處理；同一 dataId 出現在多個 groupId 時保留第一筆。
-     * 不會觸發分頁爬蟲，資料需先由 {@code /api/spider/execute-pagination} 產生。
+     * 只讀取 spiderPaginationGroupIds 的資料，null 時讀取全部 groupId。
+     * 同一 dataId 出現在多個 groupId 時，取 list 中排在前面的 groupId；null 時依 groupId 字串排序。
+     * 只查詢一次資料庫，之後皆為記憶體處理；本身不執行分頁爬蟲。
      */
     private Map<String, String> getPaginationKeyUrlMap(DatasetConfig datasetConfig) {
         String spiderPaginationId = datasetConfig.getSpiderPaginationId();
         if (Utils.isBlank(spiderPaginationId)) {
             return Map.of();
         }
-        List<SpiderPaginationData> rows = spiderPaginationDataRepository
-                .findAllBySpiderPaginationId(spiderPaginationId);
+        List<String> groupIds = Optional.ofNullable(datasetConfig.getSpiderPaginationGroupIds())
+                .orElse(List.<String>of()).stream()
+                .distinct()
+                .toList();
+        List<SpiderPaginationData> rows;
+        Comparator<SpiderPaginationData> groupOrder;
+        if (groupIds.isEmpty()) {
+            rows = spiderPaginationDataRepository.findAllBySpiderPaginationId(spiderPaginationId);
+            groupOrder = Comparator.comparing(SpiderPaginationData::getGroupId,
+                    Comparator.nullsLast(Comparator.naturalOrder()));
+        } else {
+            rows = spiderPaginationDataRepository.findAllBySpiderPaginationIdAndGroupIdIn(spiderPaginationId,
+                    groupIds);
+            groupOrder = Comparator.comparingInt(row -> groupIds.indexOf(row.getGroupId()));
+        }
         String urlKey = datasetConfig.getUrlKey();
         Map<String, String> result = new LinkedHashMap<>();
-        for (SpiderPaginationData row : rows) {
+        for (SpiderPaginationData row : rows.stream().sorted(groupOrder).toList()) {
             if (Utils.isBlank(row.getDataId()) || result.containsKey(row.getDataId())) {
                 continue;
             }

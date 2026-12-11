@@ -8,14 +8,16 @@
 | API | 任務類型 `jobType` | 佔用的鎖 `lockKeys` | 回傳 |
 | --- | --- | --- | --- |
 | `POST /api/spider/execute-pagination` | `PAGINATION` | `PAGINATION:{spiderPaginationId}` | `SpiderJobTO` |
-| `GET /api/dataset/refresh` | `DATASET` | `DATASET:{name}` | `SpiderJobTO` |
-| `POST /api/dataset/name-list/refresh` | 每個 dataset 一個 `DATASET` 任務 | 各自的 `DATASET:{name}` | `List<SpiderJobTO>` |
+| `GET /api/dataset/refresh` | `DATASET` | `DATASET:{name}`；pagination 類型再加 `PAGINATION:{spiderPaginationId}` | `SpiderJobTO` |
+| `POST /api/dataset/name-list/refresh` | 每個 dataset 一個 `DATASET` 任務 | 各自的鎖，同上 | `List<SpiderJobTO>` |
 | `GET /api/dataset/group/refresh` | `DATASET_GROUP` | `GROUP:{groupName}` 與所有綁定此群組的 `DATASET:{name}` | `SpiderJobTO` |
 | `GET /api/group-dataset/refresh` | `GROUP_DATASET` | 同上 | `SpiderJobTO` |
 
 - 分頁爬蟲的鎖不含 groupId：執行全部與刷新單一群組互斥，不同 groupId 之間也互斥。
 - 群組刷新鎖住群組底下所有 dataset：dataset 刷新中時群組不可刷新，群組刷新中時其下的 dataset 也不可刷新。
+- pagination 類型的 dataset 刷新會先執行分頁爬蟲，所以也佔用分頁爬蟲的鎖：分頁爬蟲進行中時不可刷新使用它的 dataset，反之亦然。
 - `name-list/refresh` 整批送出，任何一個 dataset 被鎖住時全部不送出。
+- 同一批送出的任務之間鎖重複時（例如兩個 dataset 共用同一個 `spiderPaginationId`），回傳 409 `SPIDER_JOB_BATCH_CONFLICT`，全部不送出；需分開刷新。
 - 分頁爬蟲、dataset、群組不存在時回傳 404，不建立任務。
 - `/api/spider/use-url`、`/api/spider/use-prime-key` 維持同步執行，不建立任務。
 

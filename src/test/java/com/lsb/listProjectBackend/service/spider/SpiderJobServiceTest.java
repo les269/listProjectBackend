@@ -198,6 +198,23 @@ class SpiderJobServiceTest {
     }
 
     @Test
+    void submitIsRejectedWhenRequestsInSameBatchShareLock() {
+        var first = new SpiderJobRequest(Global.SpiderJobType.DATASET, "刷新資料集 a",
+                List.of("DATASET:a", "PAGINATION:p1"), Map.of("datasetName", "a"), () -> "a");
+        var second = new SpiderJobRequest(Global.SpiderJobType.DATASET, "刷新資料集 b",
+                List.of("DATASET:b", "PAGINATION:p1"), Map.of("datasetName", "b"), () -> "b");
+
+        var error = assertThrows(LsbException.class, () -> service.submit(List.of(first, second,
+                request("DATASET:c", () -> "c"))));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        assertEquals(ErrorCode.SPIDER_JOB_BATCH_CONFLICT, error.getErrorCode());
+        assertEquals(List.of("刷新資料集 a", "刷新資料集 b"), error.getArgs().get("jobs"));
+        verify(spiderJobRepository, never()).saveAll(anyList());
+        assertTrue(pendingRuns.isEmpty());
+    }
+
+    @Test
     void submitIsAllowedWhenLocksDoNotOverlap() {
         when(spiderJobRepository.findActive()).thenReturn(List.of(activeJob("DATASET:a")));
 

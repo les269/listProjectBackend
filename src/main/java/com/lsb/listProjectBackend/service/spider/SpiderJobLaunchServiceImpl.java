@@ -2,8 +2,10 @@ package com.lsb.listProjectBackend.service.spider;
 
 import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.domain.dataset.DatasetTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobRequest;
 import com.lsb.listProjectBackend.domain.spider.SpiderJobTO;
+import com.lsb.listProjectBackend.entity.dynamic.dataset.DatasetConfig;
 import com.lsb.listProjectBackend.service.dataset.DatasetService;
 import com.lsb.listProjectBackend.service.dataset.GroupDatasetService;
 import com.lsb.listProjectBackend.utils.Global;
@@ -64,18 +66,41 @@ public class SpiderJobLaunchServiceImpl implements SpiderJobLaunchService {
         if (Utils.isEmpty(datasetNames)) {
             return List.of();
         }
-        List<SpiderJobRequest> requests = datasetNames.stream()
-                .filter(Objects::nonNull)
-                .distinct()
-                .map(datasetName -> new SpiderJobRequest(Global.SpiderJobType.DATASET, "刷新資料集 " + datasetName,
-                        List.of(Global.SPIDER_JOB_LOCK_DATASET + datasetName),
-                        Map.of("datasetName", datasetName),
-                        () -> {
-                            datasetService.refreshData(datasetName);
-                            return "已刷新";
-                        }))
-                .toList();
+        datasetNames = datasetNames.stream().filter(Objects::nonNull).distinct().toList();
+        Map<String, String> spiderPaginationIdByName = spiderPaginationIdByDatasetName(datasetNames);
+        List<SpiderJobRequest> requests = new ArrayList<>();
+        for (String datasetName : datasetNames) {
+            requests.add(datasetRefreshRequest(datasetName, spiderPaginationIdByName.get(datasetName)));
+        }
         return spiderJobService.submit(requests);
+    }
+
+    /** pagination 類型在任務內會執行分頁爬蟲，回傳這些 dataset 的 name → spiderPaginationId。 */
+    private Map<String, String> spiderPaginationIdByDatasetName(List<String> datasetNames) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (DatasetTO dataset : datasetService.getDatasetListByNameList(datasetNames)) {
+            DatasetConfig config = dataset.config();
+            if (config != null && config.getType() == Global.DatasetConfigType.pagination
+                    && Utils.isNotBlank(config.getSpiderPaginationId())) {
+                result.put(dataset.name(), config.getSpiderPaginationId());
+            }
+        }
+        return result;
+    }
+
+    /** spiderPaginationId 不為 null 時一併佔用分頁爬蟲的鎖。 */
+    private SpiderJobRequest datasetRefreshRequest(String datasetName, String spiderPaginationId) {
+        List<String> lockKeys = new ArrayList<>();
+        lockKeys.add(Global.SPIDER_JOB_LOCK_DATASET + datasetName);
+        if (spiderPaginationId != null) {
+            lockKeys.add(Global.SPIDER_JOB_LOCK_PAGINATION + spiderPaginationId);
+        }
+        SpiderJobTask task = () -> {
+            datasetService.refreshData(datasetName);
+            return "已刷新";
+        };
+        return new SpiderJobRequest(Global.SpiderJobType.DATASET, "刷新資料集 " + datasetName, lockKeys,
+                Map.of("datasetName", datasetName), task);
     }
 
     @Override

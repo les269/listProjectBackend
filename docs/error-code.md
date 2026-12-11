@@ -89,8 +89,8 @@ args 取自預設訊息的 `{參數}` 佔位符，再加上 `ErrorCode` 宣告�
 
 - 每支 API 會丟出哪些代碼未逐一標註，OpenAPI 只列出全部代碼。
 - `SPIDER_PAGINATION_*` 多半發生在背景任務中，出現在爬蟲任務的失敗訊息，而非 API 回應（見 [爬蟲背景任務](spider-job.md)）。
-- `SPIDER_JOB_ACTIVE` 出現在切換 dynamic DB 等需要沒有任務進行中的操作；`SPIDER_JOB_CONFLICT` 出現在送出任務時與進行中任務的鎖衝突。
-- `SPIDER_JOB_ACTIVE.args.jobs`、`SPIDER_JOB_CONFLICT.args.jobs`、`SQLITE_BACKUP_FIXED_TARGET_INVALID.args.allowed` 為字串陣列；`SPIDER_JOB_ACTIVE.args.count` 為數字。
+- `SPIDER_JOB_ACTIVE` 出現在切換 dynamic DB 等需要沒有任務進行中的操作；`SPIDER_JOB_CONFLICT` 出現在送出任務時與進行中任務的鎖衝突；`SPIDER_JOB_BATCH_CONFLICT` 出現在同一批送出的任務彼此的鎖重複。
+- `SPIDER_JOB_ACTIVE.args.jobs`、`SPIDER_JOB_CONFLICT.args.jobs`、`SPIDER_JOB_BATCH_CONFLICT.args.jobs`、`SQLITE_BACKUP_FIXED_TARGET_INVALID.args.allowed` 為字串陣列；`SPIDER_JOB_ACTIVE.args.count` 為數字。
 - `CHALLENGE_REQUIRED` 為 HTTP 428，見 [Host 憑證與驗證通知](host-credential.md)。
 - `DATABASE_CONFIG_NOT_FOUND` 為排程參數錯誤，回傳 400 而非 404。
 - `GENERIC` 的狀態碼依呼叫端，OpenAPI 顯示的 400 為預設值。

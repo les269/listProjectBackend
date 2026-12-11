@@ -48,6 +48,8 @@ public enum ErrorCode {
     SPIDER_JOB_ACTIVE(HttpStatus.CONFLICT, "有 {count} 個爬蟲任務進行中，請等待完成後再操作: {jobs}"),
     /** jobs 為鎖衝突任務的 description 陣列。 */
     SPIDER_JOB_CONFLICT(HttpStatus.CONFLICT, "已有進行中的爬蟲任務: {jobs}"),
+    /** jobs 為同一批送出、鎖重複的任務 description 陣列。 */
+    SPIDER_JOB_BATCH_CONFLICT(HttpStatus.CONFLICT, "同一批任務不能同時執行: {jobs}"),
 
     // dataset
     DATASET_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到資料集: {datasetName}"),

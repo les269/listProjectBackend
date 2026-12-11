@@ -61,6 +61,11 @@ Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spi
 
 Never run DB operations inside any loop construct. This covers `for`/enhanced `for`/`while`/`do-while`, `forEach`, and Stream (including parallel) callbacks. It also covers methods called from a loop that hit the DB indirectly, and JPA lazy loading. Do not put queries in a loop's init, condition, or source expression either (e.g. `for (var x : repo.findAll())`). Query everything before the loop and iterate over in-memory data. Collect inserts, updates, and deletes, then apply them in one batch after the loop (`saveAll`, `deleteAll…`, `IN (...)` queries).
 
+## Coding guidelines
+
+- **共用性與可讀性並重**：抽取共用函式、工具類別或元件時，必須同時兼顧可讀性。不要為了消除重複而硬塞過多旗標參數（flag parameters）或複雜條件分支；若抽象後反而讓意圖變模糊，寧可保持獨立或拆成語意明確的小函式。
+- **Lambda 表達式限制**：嚴禁將多個 Lambda 疊在一起（避免多層巢狀 Lambda 或過長的鏈式 Lambda 組合）。在縮短程式碼時，必須優先考慮容易閱讀與除錯；若邏輯需要多個步驟或複雜判斷，應抽成具名函式或改用清楚的迴圈／區域變數，禁止為了追求單行簡潔而犧牲可讀性。
+
 ## Other conventions
 
 - Commits use prefixes `feat:` / `refactor:` / `test:` / `chore:`, usually with Traditional Chinese descriptions.

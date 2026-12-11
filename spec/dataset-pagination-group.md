@@ -94,7 +94,7 @@ private List<String> spiderPaginationGroupIds;
 
 - `launchDatasetRefresh`、`launchDatasetListRefresh`：pagination 類型且有 `spiderPaginationId` 的 dataset，`lockKeys` 加上 `PAGINATION:{spiderPaginationId}`。送出時一次讀取所有 dataset 的設定。
 - 分頁爬蟲正在執行時刷新 dataset，回傳 409；dataset 刷新中時執行同一份分頁爬蟲，也回傳 409。
-- **同一批送出的 dataset 共用同一個 `spiderPaginationId`**（`name-list/refresh`）：目前 `submit` 只檢查和進行中任務的衝突，不檢查同一批之間的衝突，兩個任務會同時跑同一份分頁爬蟲。`submit` 要補上同一批內 `lockKeys` 重複時回傳 409 的檢查。
+- **同一批送出的 dataset 共用同一個 `spiderPaginationId`**（`name-list/refresh`）：目前 `submit` 只檢查和進行中任務的衝突，不檢查同一批之間的衝突，兩個任務會同時跑同一份分頁爬蟲。`submit` 要補上同一批內 `lockKeys` 重複時回傳 409 的檢查，錯誤代碼為 `SPIDER_JOB_BATCH_CONFLICT`，`args.jobs` 為鎖重複的任務描述。
 - `launchDatasetGroupRefresh` 只處理 `all` 類型，不受影響。
 
 ### 失敗處理
@@ -109,10 +109,6 @@ private List<String> spiderPaginationGroupIds;
 
 - **單筆刷新**（`quick-refresh`）：只處理一筆主鍵，不執行分頁爬蟲，照舊讀取已儲存的資料。
 - `spiderPaginationId` 空白：沒有來源，與現行相同。
-
-### 任務結果訊息
-
-`DATASET` 任務成功時的 `message` 從「已刷新」改為包含分頁筆數，例如「分頁 12 筆，已刷新」，方便確認分頁爬蟲有沒有抓到資料。
 
 ## 使用上的注意
 

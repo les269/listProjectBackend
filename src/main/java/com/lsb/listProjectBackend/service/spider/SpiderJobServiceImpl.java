@@ -24,8 +24,10 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,6 +112,7 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
         if (Utils.isEmpty(requests)) {
             return List.of();
         }
+        throwIfBatchConflict(requests);
         Set<String> requestedLockKeys = requests.stream()
                 .flatMap(request -> request.lockKeys().stream())
                 .collect(Collectors.toSet());
@@ -281,6 +284,24 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
         if (!conflictJobs.isEmpty()) {
             throw new LsbException(ErrorCode.SPIDER_JOB_CONFLICT,
                     "jobs", conflictJobs.stream().map(SpiderJobTO::description).toList());
+        }
+    }
+
+    /** 同一批的任務會同時執行，彼此的鎖不能重複，例如兩個 dataset 共用同一份分頁爬蟲。 */
+    private static void throwIfBatchConflict(List<SpiderJobRequest> requests) {
+        Map<String, List<String>> descriptionsByLockKey = new LinkedHashMap<>();
+        for (SpiderJobRequest request : requests) {
+            for (String lockKey : new LinkedHashSet<>(request.lockKeys())) {
+                descriptionsByLockKey.computeIfAbsent(lockKey, key -> new ArrayList<>()).add(request.description());
+            }
+        }
+        List<String> conflictDescriptions = descriptionsByLockKey.values().stream()
+                .filter(descriptions -> descriptions.size() > 1)
+                .flatMap(List::stream)
+                .distinct()
+                .toList();
+        if (!conflictDescriptions.isEmpty()) {
+            throw new LsbException(ErrorCode.SPIDER_JOB_BATCH_CONFLICT, "jobs", conflictDescriptions);
         }
     }
 

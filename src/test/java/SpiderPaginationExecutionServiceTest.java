@@ -430,6 +430,76 @@ class SpiderPaginationExecutionServiceTest {
         verify(data, never()).synchronize(anyList(), anyList());
     }
 
+    private SpiderPaginationConfig configureYears(String... years) throws Exception {
+        var config = configure();
+        config.setGroupIdTemplate("anime-{{$.year}}");
+        config.setStartUrl("https://example.test/{{$.year}}");
+        config.setRetainHistory(false);
+        config.getParamSettings().getFirst().setStaticList(List.of(years));
+        when(data.getBySpiderPaginationIdAndGroupIds(anyString(), anyList())).thenAnswer(call -> stored.values()
+                .stream().filter(record -> record.spiderPaginationId().equals(call.getArgument(0))
+                        && call.<List<String>>getArgument(1).contains(record.groupId()))
+                .toList());
+        doAnswer(call -> {
+            call.<DocumentContext>getArgument(5).put("$", "items", List.of(Map.of("id", "new")));
+            return null;
+        }).when(requests).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        return config;
+    }
+
+    @Test
+    void targetGroupsOnlyRefreshGeneratedGroupsAndSkipMissingOnes() throws Exception {
+        configureYears("2024", "2025", "2026");
+        addOldRecord("test", "anime-2024");
+        addOldRecord("test", "anime-2026");
+
+        var result = service.executeGroups("test", false, List.of("anime-2026", "anime-none", "anime-2025"));
+
+        assertEquals(List.of("anime-2025", "anime-2026"), result.stream().map(SpiderPaginationDataTO::groupId).toList());
+        verify(requests).executeRequest(eq("https://example.test/2025"), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        verify(requests).executeRequest(eq("https://example.test/2026"), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        verify(requests, times(2)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        verify(data).getBySpiderPaginationIdAndGroupIds("test", List.of("anime-2025", "anime-2026"));
+        verify(data, never()).getBySpiderPaginationId(anyString());
+        // 只清理指定組的舊資料，其他組保留
+        assertFalse(stored.containsKey(List.of("test", "anime-2026", "old")));
+        assertTrue(stored.containsKey(List.of("test", "anime-2024", "old")));
+    }
+
+    @Test
+    void targetGroupsNotGeneratedSendNoRequestsAndDoNotFail() throws Exception {
+        configureYears("2026");
+
+        assertTrue(service.executeGroups("test", false, List.of("anime-2020")).isEmpty());
+
+        verify(requests, never()).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+        verify(data, never()).getBySpiderPaginationIdAndGroupIds(anyString(), anyList());
+        verify(data, never()).updateAll(anyList());
+        verify(data, never()).synchronize(anyList(), anyList());
+    }
+
+    @Test
+    void nullTargetGroupsRunAllGroups() throws Exception {
+        configureYears("2025", "2026");
+
+        assertEquals(List.of("anime-2025", "anime-2026"), service.executeGroups("test", false, null).stream()
+                .map(SpiderPaginationDataTO::groupId).toList());
+        verify(data).getBySpiderPaginationId("test");
+    }
+
+    @Test
+    void targetGroupsFollowUpdateControl() throws Exception {
+        var config = configureYears("2026");
+        var control = new UpdateControl();
+        control.setLastUpdateMode(Global.LastUpdateMode.FIXED);
+        control.setLastUpdateDate(LocalDateTime.now().minusDays(1));
+        config.setUpdateControl(control);
+        assertEquals(1, service.executeGroups("test", false, List.of("anime-2026")).size());
+
+        assertTrue(service.executeGroups("test", false, List.of("anime-2026")).isEmpty());
+        verify(requests, times(1)).executeRequest(anyString(), any(), anyList(), any(), any(), any(), nullable(Long.class), anyList(), anyMap(), anyMap());
+    }
+
     @Test
     void separateExecutionsEachStartWithoutWaiting() throws Exception {
         configure();

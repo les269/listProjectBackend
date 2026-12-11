@@ -216,6 +216,106 @@ class GroupDatasetSpiderRefreshTest {
     }
 
     @Test
+    void paginationRunsPaginationSpiderBeforeReading() throws Exception {
+        var datasetConfig = paginationConfig(List.of("2026"));
+
+        service.refreshData("dataset");
+
+        var order = inOrder(spiders, paginationRows);
+        order.verify(spiders).executePaginationGroups("list", false, datasetConfig.getSpiderPaginationGroupIds());
+        order.verify(paginationRows).findAllBySpiderPaginationIdAndGroupIdIn("list", List.of("2026"));
+        verify(paginationRows, never()).findAllBySpiderPaginationId(any());
+    }
+
+    @Test
+    void paginationSpiderFailureFailsRefreshWithoutDetailSpider() throws Exception {
+        paginationConfig(null);
+        when(spiders.executePaginationGroups("list", false, null)).thenThrow(new IllegalStateException("boom"));
+
+        assertThrows(IllegalStateException.class, () -> service.refreshData("dataset"));
+
+        verifyNoInteractions(paginationRows);
+        verify(spiders, never()).executeBatch(any(), any());
+        verify(datasetRows, never()).save(any());
+    }
+
+    @Test
+    void nonPaginationRefreshDoesNotRunPaginationSpider() throws Exception {
+        when(spiders.executeBatch(eq("detail"), anyList())).thenReturn(List.of("{}", "{}"));
+
+        service.refreshData("dataset");
+
+        verify(spiders, never()).executePaginationGroups(any(), anyBoolean(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"new,ranking", "ranking,new"})
+    void overlappingDataIdUsesFirstGroupInList(String order) throws Exception {
+        List<String> groupIds = List.of(order.split(","));
+        paginationConfig(groupIds);
+        when(paginationRows.findAllBySpiderPaginationIdAndGroupIdIn("list", groupIds)).thenReturn(List.of(
+                paginationRow("ranking", "A", Map.of("link", "https://example.test/ranking")),
+                paginationRow("new", "A", Map.of("link", "https://example.test/new"))));
+
+        service.refreshData("dataset");
+
+        String expectedUrl = "https://example.test/" + groupIds.getFirst();
+        verify(spiders).executeBatch("detail",
+                List.of(new SpiderReqTO("detail", expectedUrl, List.of("A", expectedUrl))));
+    }
+
+    @Test
+    void allGroupsOverlapUsesGroupIdStringOrder() throws Exception {
+        paginationConfig(null);
+        when(paginationRows.findAllBySpiderPaginationId("list")).thenReturn(List.of(
+                paginationRow("2026", "A", Map.of("link", "https://example.test/2026")),
+                paginationRow("2025", "A", Map.of("link", "https://example.test/2025"))));
+
+        service.refreshData("dataset");
+
+        verify(spiders).executeBatch("detail",
+                List.of(new SpiderReqTO("detail", "https://example.test/2025", List.of("A", "https://example.test/2025"))));
+    }
+
+    @Test
+    void duplicatedGroupIdsAreQueriedOnce() throws Exception {
+        paginationConfig(List.of("2026", "2026"));
+
+        service.refreshData("dataset");
+
+        verify(paginationRows).findAllBySpiderPaginationIdAndGroupIdIn("list", List.of("2026"));
+    }
+
+    @Test
+    void pagingGroupFilterRemovesKeysOfOtherGroups() throws Exception {
+        paginationConfig(List.of("2026"));
+        when(rows.findByGroupName("group")).thenReturn(List.of(row("old", Map.of("id", "old")),
+                row("kept", Map.of("id", "kept"))));
+        when(paginationRows.findAllBySpiderPaginationIdAndGroupIdIn("list", List.of("2026")))
+                .thenReturn(List.of(paginationRow("2026", "kept", Map.of())));
+
+        service.refreshData("dataset");
+
+        assertEquals(List.of("kept"), savedData().stream().map(item -> item.get("id")).toList());
+        verify(spiders, never()).executeBatch(any(), any());
+    }
+
+    @Test
+    void quickRefreshDoesNotRunPaginationAndRejectsKeyOutsideSelectedGroups() throws Exception {
+        paginationConfig(List.of("2026"));
+        storedData(List.of(Map.of("id", "one", "title", "First")));
+        when(paginationRows.findAllBySpiderPaginationIdAndGroupIdIn("list", List.of("2026")))
+                .thenReturn(List.of(paginationRow("2026", "other", Map.of())));
+        when(spiders.executeByPrimeKeyList("detail", List.of("one"))).thenReturn("{\"title\":\"New\"}");
+
+        var result = service.quickRefresh(params("one"));
+
+        assertEquals(Map.of(), result);
+        assertEquals(List.of(), savedData());
+        verify(spiders, never()).executePaginationGroups(any(), anyBoolean(), any());
+    }
+
+    @Test
     void paginationWithoutSpiderPaginationIdHasNoSource() throws Exception {
         var datasetConfig = datasets.findById("dataset").orElseThrow().getConfig();
         datasetConfig.setType(Global.DatasetConfigType.pagination);
@@ -443,6 +543,15 @@ class GroupDatasetSpiderRefreshTest {
         var saved = ArgumentCaptor.forClass(DatasetData.class);
         verify(datasetRows).save(saved.capture());
         return saved.getValue().getData();
+    }
+
+    private DatasetConfig paginationConfig(List<String> groupIds) {
+        var datasetConfig = datasets.findById("dataset").orElseThrow().getConfig();
+        datasetConfig.setType(Global.DatasetConfigType.pagination);
+        datasetConfig.setSpiderPaginationId("list");
+        datasetConfig.setUrlKey("$.link");
+        datasetConfig.setSpiderPaginationGroupIds(groupIds);
+        return datasetConfig;
     }
 
     private SpiderPaginationData paginationRow(String groupId, String dataId, Map<String, Object> data) {
