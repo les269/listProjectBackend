@@ -2,6 +2,7 @@ package com.lsb.listProjectBackend.controller.search;
 
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemTO;
+import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemValueTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkOrderTO;
 import com.lsb.listProjectBackend.service.search.SearchBookmarkService;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,11 @@ public class SearchBookmarkController {
     @PostMapping("/item/update")
     public SearchBookmarkItemTO updateItem(@RequestBody SearchBookmarkItemTO request) {
         return service.updateItem(request);
+    }
+
+    @PutMapping("/item/value")
+    public SearchBookmarkItemTO updateItemValue(@RequestBody SearchBookmarkItemValueTO request) {
+        return service.updateItemValue(request);
     }
 
     @DeleteMapping("/item/delete")

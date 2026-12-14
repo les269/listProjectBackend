@@ -73,6 +73,8 @@ public enum ErrorCode {
     SEARCH_BOOKMARK_ORDER_REQUIRED(HttpStatus.BAD_REQUEST, "搜尋書籤排序內容不可為空"),
     SEARCH_BOOKMARK_ORDER_DUPLICATED(HttpStatus.BAD_REQUEST, "搜尋書籤排序的值不可為 null 且不可重複"),
     SEARCH_BOOKMARK_ORDER_MISMATCH(HttpStatus.BAD_REQUEST, "搜尋書籤排序必須包含所有值且各一次"),
+    SEARCH_BOOKMARK_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到搜尋書籤值: {id} / {value}"),
+    SEARCH_BOOKMARK_VALUE_DUPLICATED(HttpStatus.CONFLICT, "搜尋書籤已有相同的值: {id} / {value}"),
 
     // local scheduled task
     SCHEDULED_TASK_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到排程任務: {taskId}"),

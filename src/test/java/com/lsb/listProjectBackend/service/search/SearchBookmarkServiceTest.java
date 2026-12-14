@@ -4,6 +4,7 @@ import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemTO;
+import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemValueTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkOrderTO;
 import com.lsb.listProjectBackend.entity.dynamic.search.SearchBookmark;
 import com.lsb.listProjectBackend.entity.dynamic.search.SearchBookmarkItem;
@@ -23,6 +24,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class SearchBookmarkServiceTest {
@@ -230,6 +232,60 @@ class SearchBookmarkServiceTest {
         verify(items).deleteById(new SearchBookmarkItemPK("b1", ""));
         verify(items, never()).deleteAllById(anyString());
         verifyNoInteractions(bookmarks);
+    }
+
+    @Test
+    void updatesItemValueAndReturnsRenamedItem() {
+        var existing = item("old", 3);
+        var renamed = item("new", 3);
+        when(items.findById(new SearchBookmarkItemPK("b1", "old"))).thenReturn(Optional.of(existing));
+        when(items.existsById(new SearchBookmarkItemPK("b1", "new"))).thenReturn(false);
+        when(items.findById(new SearchBookmarkItemPK("b1", "new"))).thenReturn(Optional.of(renamed));
+        var result = service.updateItemValue(new SearchBookmarkItemValueTO("b1", "old", "new"));
+        assertEquals("new", result.value());
+        assertEquals(3, result.seq());
+        verify(items).updateValue(eq("b1"), eq("old"), eq("new"), any(LocalDateTime.class));
+    }
+
+    @Test
+    void returnsItemWithoutWritingWhenValueUnchanged() {
+        when(items.findById(new SearchBookmarkItemPK("b1", "same"))).thenReturn(Optional.of(item("same", 2)));
+        var result = service.updateItemValue(new SearchBookmarkItemValueTO("b1", "same", "same"));
+        assertEquals("same", result.value());
+        verify(items, never()).existsById(any());
+        verify(items, never()).updateValue(any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsMissingItemWhenUpdatingValue() {
+        var error = assertThrows(LsbException.class,
+                () -> service.updateItemValue(new SearchBookmarkItemValueTO("b1", "missing", "new")));
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatus());
+        assertEquals(ErrorCode.SEARCH_BOOKMARK_ITEM_NOT_FOUND, error.getErrorCode());
+        verify(items, never()).updateValue(any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsDuplicatedNewValueWithConflict() {
+        when(items.findById(new SearchBookmarkItemPK("b1", "old"))).thenReturn(Optional.of(item("old", 1)));
+        when(items.existsById(new SearchBookmarkItemPK("b1", "taken"))).thenReturn(true);
+        var error = assertThrows(LsbException.class,
+                () -> service.updateItemValue(new SearchBookmarkItemValueTO("b1", "old", "taken")));
+        assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        assertEquals(ErrorCode.SEARCH_BOOKMARK_VALUE_DUPLICATED, error.getErrorCode());
+        verify(items, never()).updateValue(any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsInvalidValueUpdateBeforeDatabaseAccess() {
+        assertThrows(LsbException.class, () -> service.updateItemValue(null));
+        assertThrows(LsbException.class,
+                () -> service.updateItemValue(new SearchBookmarkItemValueTO(" ", "old", "new")));
+        assertThrows(LsbException.class,
+                () -> service.updateItemValue(new SearchBookmarkItemValueTO("b1", null, "new")));
+        assertThrows(LsbException.class,
+                () -> service.updateItemValue(new SearchBookmarkItemValueTO("b1", "old", null)));
+        verifyNoInteractions(bookmarks, items);
     }
 
     @Test

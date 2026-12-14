@@ -6,6 +6,7 @@ import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemTO;
+import com.lsb.listProjectBackend.domain.search.SearchBookmarkItemValueTO;
 import com.lsb.listProjectBackend.domain.search.SearchBookmarkOrderTO;
 import com.lsb.listProjectBackend.entity.dynamic.search.SearchBookmark;
 import com.lsb.listProjectBackend.entity.dynamic.search.SearchBookmarkItem;
@@ -17,10 +18,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @UseDynamic
@@ -104,6 +109,39 @@ public class SearchBookmarkServiceImpl implements SearchBookmarkService {
             entity.setSeq(previousSeq);
         }
         return mapper.toDomain(itemRepository.saveAndFlush(entity));
+    }
+
+    @Override
+    public SearchBookmarkItemTO updateItemValue(SearchBookmarkItemValueTO request) {
+        if (request == null) {
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_VALUE_REQUIRED);
+        }
+        requireId(request.id());
+        if (request.oldValue() == null || request.newValue() == null) {
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_VALUE_REQUIRED);
+        }
+        SearchBookmarkItem item = itemRepository.findById(new SearchBookmarkItemPK(request.id(), request.oldValue()))
+                .orElseThrow(() -> new LsbException(ErrorCode.SEARCH_BOOKMARK_ITEM_NOT_FOUND,
+                        itemArgs(request.id(), request.oldValue())));
+        if (request.oldValue().equals(request.newValue())) {
+            return mapper.toDomain(item);
+        }
+        if (itemRepository.existsById(new SearchBookmarkItemPK(request.id(), request.newValue()))) {
+            throw new LsbException(ErrorCode.SEARCH_BOOKMARK_VALUE_DUPLICATED,
+                    itemArgs(request.id(), request.newValue()));
+        }
+        itemRepository.updateValue(request.id(), request.oldValue(), request.newValue(),
+                LocalDateTime.now(ZoneOffset.UTC));
+        return mapper.toDomain(itemRepository.findById(new SearchBookmarkItemPK(request.id(), request.newValue()))
+                .orElseThrow(() -> new LsbException(ErrorCode.SEARCH_BOOKMARK_ITEM_NOT_FOUND,
+                        itemArgs(request.id(), request.newValue()))));
+    }
+
+    private Map<String, String> itemArgs(String id, String value) {
+        var args = new LinkedHashMap<String, String>();
+        args.put("id", id);
+        args.put("value", value);
+        return args;
     }
 
     @Override

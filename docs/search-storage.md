@@ -46,6 +46,7 @@ SQLite 連線需要啟用 `PRAGMA foreign_keys = ON` 才會執行外鍵檢查。
 | GET | `/item/get` | Query `id` | 該 ID 下所有搜尋值的陣列，沒有資料時為 `[]` |
 | POST | `/item/update` | JSON `id`、`value`、可選 `seq` | 儲存後的搜尋值 |
 | DELETE | `/item/delete` | Query `id`、`value` | 空回應，只刪除該 `(id, value)` 搜尋值，保留書籤與其他搜尋值 |
+| PUT | `/item/value` | JSON `id`、`oldValue`、`newValue` | 修改值後的搜尋值 |
 | PUT | `/item/order` | JSON `id`、`values` | 依新順序排列的搜尋值陣列 |
 
 `/update` 依 ID 新增或更新書籤；`/item/update` 依 `(id, value)` 新增或更新搜尋值。先儲存書籤 `{"id":"bookmark-1","name":"我的搜尋"}`，再儲存搜尋值 `{"id":"bookmark-1","value":"關鍵字"}`。同一 ID 搭配不同 value 會新增另一筆搜尋值，保留原本的值；再次儲存相同 `(id, value)` 會使用既有資料，保留建立時間。
@@ -57,6 +58,24 @@ ID、書籤名稱不可空白，搜尋值不可為 `null`（允許空字串）�
 刪除書籤不會自動清除 Theme 設定中的 `searchBookmarkId`；呼叫端應先解除或改選書籤。
 
 單筆搜尋值刪除範例：`DELETE /list-project-backend/api/search-bookmark/item/delete?id=bookmark-1&value=keyword`。`value` 必填，允許空字串；省略時回傳 400，不會改成整批刪除。Query 參數須依 URL 編碼規則傳送。
+
+### 修改搜尋值
+
+```http
+PUT /list-project-backend/api/search-bookmark/item/value
+Content-Type: application/json
+```
+
+```json
+{ "id": "bookmark-1", "oldValue": "舊關鍵字", "newValue": "新關鍵字" }
+```
+
+`value` 是複合主鍵的一部分，`/item/update` 帶新的 value 只會新增另一筆，因此修改值要用這支 API。後端在同一 dynamic 交易內以 bulk update 直接改 `value`，保留原本的 `seq`、`createdTime`，並更新 `updatedTime`，回傳修改後的搜尋值。
+
+- `id` 空白、`oldValue` 或 `newValue` 為 `null` 回傳 400（`SEARCH_BOOKMARK_ID_REQUIRED`／`SEARCH_BOOKMARK_VALUE_REQUIRED`）；空字串是合法值。
+- 找不到 `(id, oldValue)` 回傳 404（`SEARCH_BOOKMARK_ITEM_NOT_FOUND`，`args`：`id`、`value`）。
+- 同一書籤已有 `newValue` 回傳 409（`SEARCH_BOOKMARK_VALUE_DUPLICATED`，`args`：`id`、`value`），不做任何修改。
+- `newValue` 與 `oldValue` 相同時不寫入，直接回傳原資料。
 
 ### 一次更新排序
 
