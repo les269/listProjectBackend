@@ -314,7 +314,9 @@ public class DatasetServiceImpl implements DatasetService {
                 file.renameTo(new File(path + "\\" + matcher.group() + "\\" + file.getName()));
             }
         }
-        trashEmptyFilingFolders(path);
+        if (datasetConfig.isFilingTrashEmptyFolder()) {
+            trashEmptyFilingFolders(path);
+        }
     }
 
     /**

@@ -20,6 +20,8 @@ public class DatasetConfig {
     private String folderPath;
     private boolean filing;
     private String filingRegular;
+    /** 歸檔後是否把來源目錄第一層的空資料夾移到垃圾桶；只在 filing 為 true 時有效，預設 false。 */
+    private boolean filingTrashEmptyFolder;
     private List<DatasetField> fieldList;
     private String spiderText;
     /** pagination 類型來源：spider_pagination_data 的 spiderPaginationId，dataId 作為主鍵。 */
