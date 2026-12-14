@@ -51,9 +51,9 @@ CREATE TABLE IF NOT EXISTS local_scheduled_task (
     schedule_type TEXT NOT NULL, -- NONE / ONCE / INTERVAL
     interval_value INTEGER, -- ONCE 為延遲量，INTERVAL 為間隔量
     interval_unit TEXT, -- YEAR / MONTH / WEEK / DAY / HOUR / MINUTE / SECOND / MILLI_SECOND
-    start_time DATETIME, -- 第一次執行時間（time_zone 的當地時間），ONCE 由後端以儲存時間加延遲計算
+    start_time DATETIME, -- 第一次執行時間（time_zone 的當地時間，空值時為 system_time_zone 的當地時間），ONCE 由後端以儲存時間加延遲計算
     force_run_on_startup INTEGER NOT NULL DEFAULT 0, -- 1=啟動時強制執行一次，停用中的任務一律不執行
-    time_zone TEXT, -- Global.Timezones 名稱，例如 GMT_P08，空值使用伺服器時區
+    time_zone TEXT, -- Global.Timezones 名稱，例如 GMT_P08，空值使用 setting.system_time_zone
     params TEXT, -- 任務參數 JSON
     enabled INTEGER NOT NULL DEFAULT 1, -- 1=啟用 0=停用
     description TEXT,

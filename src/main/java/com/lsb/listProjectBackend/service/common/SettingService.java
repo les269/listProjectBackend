@@ -1,6 +1,7 @@
 package com.lsb.listProjectBackend.service.common;
 
 import com.lsb.listProjectBackend.domain.common.SettingTO;
+import com.lsb.listProjectBackend.utils.Global;
 
 import java.util.List;
 
@@ -16,4 +17,7 @@ public interface SettingService {
 
     /** 目前選定的 dynamic DB（database_config.config_id）；未設定時回傳預設值。 */
     String getCurrentDatabaseId();
+
+    /** 系統時區（setting.system_time_zone）；不存在或不合法時回傳 {@link Global#DEFAULT_SYSTEM_TIME_ZONE}。 */
+    Global.Timezones getSystemTimeZone();
 }

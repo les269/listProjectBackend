@@ -2,7 +2,7 @@ package com.lsb.listProjectBackend.config.log;
 
 import com.lsb.listProjectBackend.domain.common.ConsoleLogTO;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -21,7 +21,7 @@ public final class ConsoleLogBuffer {
     private ConsoleLogBuffer() {
     }
 
-    public static synchronized void add(LocalDateTime time, String level, String logger, String thread,
+    public static synchronized void add(Instant time, String level, String logger, String thread,
             String message, String stackTrace) {
         if (ENTRIES.size() >= CAPACITY) {
             ENTRIES.removeFirst();

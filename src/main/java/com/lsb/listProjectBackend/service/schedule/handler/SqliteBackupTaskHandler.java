@@ -94,8 +94,9 @@ public class SqliteBackupTaskHandler implements LocalScheduledTaskHandler {
         Path backupDir = backupDir();
         Files.createDirectories(backupDir);
         String label = source.get().label();
-        Path backupFile = backupDir
-                .resolve(label + "_" + LocalDateTime.now().format(TIMESTAMP_FORMAT) + BACKUP_EXTENSION);
+        // 檔名的時間戳記給人看，使用系統時區
+        LocalDateTime now = LocalDateTime.now(settingService.getSystemTimeZone().toZoneId());
+        Path backupFile = backupDir.resolve(label + "_" + now.format(TIMESTAMP_FORMAT) + BACKUP_EXTENSION);
         vacuumInto(source.get().jdbcUrl(), backupFile);
         int deleted = deleteOldBackups(backupDir, label);
 

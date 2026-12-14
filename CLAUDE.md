@@ -45,6 +45,7 @@ Each feature (`common`, `connection`, `dataset`, `file`, `search`, `share`, `spi
 - Repositories use `nativeQuery = true` `@Query` methods. JSON columns use `@JdbcTypeCode(SqlTypes.JSON)`. Enums are stored with `@Enumerated(EnumType.STRING)` and defined in `utils/Global.java`, which also holds shared constants.
 - Controllers: `@RestController @RequestMapping("api")` (CORS is configured globally in `config/WebConfiguration`; do not add `@CrossOrigin`), with routes like `/api/foo-bar/all`, `/api/foo-bar?id=`, `POST /api/foo-bar/update`, `DELETE /api/foo-bar/delete?id=`, `/api/foo-bar/in-use?id=`.
 - Injection is by constructor only (`@RequiredArgsConstructor` + `private final`).
+- Time: the JVM runs in UTC, so entity `LocalDateTime` time points are UTC (SQLite stores them as epoch millis via `Timestamp`). TO time points are `Instant` (JSON with `Z`), converted by the static `mapper/TimeMapper`. Use `LocalDateTime` in TOs only for wall-clock values such as the schedule `startTime`. Anything about the user's "now" or wall-clock settings (schedule default zone, spider `CURRENT_DATE`, backup file names) uses `SettingService.getSystemTimeZone()`, not the JVM default. See `docs/time-zone.md`.
 
 ### Spider / scraping
 

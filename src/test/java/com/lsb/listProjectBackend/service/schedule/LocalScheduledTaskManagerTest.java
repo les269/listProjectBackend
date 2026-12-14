@@ -27,6 +27,7 @@ import static org.mockito.Mockito.verify;
 class LocalScheduledTaskManagerTest {
     private static final LocalDateTime START = LocalDateTime.of(2026, 12, 1, 18, 30);
 
+    private static final ZoneId ZONE = ZoneId.of("Asia/Taipei");
     private final TaskScheduler scheduler = mock(TaskScheduler.class);
     private final Runnable job = mock(Runnable.class);
     private final ScheduledFuture<?> future = mock(ScheduledFuture.class);
@@ -41,7 +42,7 @@ class LocalScheduledTaskManagerTest {
     @Test
     void registersIntervalTaskWithIntervalTrigger() {
         manager.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                START, false, true), job);
+                START, false, true), ZONE, job);
 
         ArgumentCaptor<Runnable> scheduled = ArgumentCaptor.forClass(Runnable.class);
         ArgumentCaptor<Trigger> trigger = ArgumentCaptor.forClass(Trigger.class);
@@ -54,18 +55,18 @@ class LocalScheduledTaskManagerTest {
     @Test
     void registersOnceTaskAtStartInstant() {
         manager.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.ONCE, 30L, Global.TimeUnit.MINUTE,
-                START, false, true), job);
+                START, false, true), ZONE, job);
 
         ArgumentCaptor<Instant> instant = ArgumentCaptor.forClass(Instant.class);
         verify(scheduler).schedule(any(Runnable.class), instant.capture());
-        assertEquals(START.atZone(ZoneId.systemDefault()).toInstant(), instant.getValue());
+        assertEquals(START.atZone(ZONE).toInstant(), instant.getValue());
     }
 
     @Test
     void noneAndDisabledTasksAreNotScheduled() {
-        manager.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.NONE, null, null, null, true, true), job);
+        manager.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.NONE, null, null, null, true, true), ZONE, job);
         manager.reschedule(ScheduleTestData.disk("t2", Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                START, false, false), job);
+                START, false, false), ZONE, job);
 
         verify(scheduler, never()).schedule(any(Runnable.class), any(Trigger.class));
         verify(scheduler, never()).schedule(any(Runnable.class), any(Instant.class));
@@ -75,9 +76,9 @@ class LocalScheduledTaskManagerTest {
     @Test
     void rescheduleCancelsPreviousFuture() {
         manager.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                START, false, true), job);
+                START, false, true), ZONE, job);
         manager.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                START, false, false), job);
+                START, false, false), ZONE, job);
 
         verify(future).cancel(false);
         assertTrue(manager.scheduledTaskIds().isEmpty());
@@ -87,11 +88,11 @@ class LocalScheduledTaskManagerTest {
     void overdueOnceIsScheduledAtOriginalInstant() {
         LocalDateTime past = LocalDateTime.of(2020, 1, 1, 0, 0);
         manager.reschedule(ScheduleTestData.disk("once", Global.ScheduleType.ONCE, 30L, Global.TimeUnit.MINUTE,
-                past, false, true), job);
+                past, false, true), ZONE, job);
 
         ArgumentCaptor<Instant> instant = ArgumentCaptor.forClass(Instant.class);
         verify(scheduler).schedule(any(Runnable.class), instant.capture());
-        assertEquals(past.atZone(ZoneId.systemDefault()).toInstant(), instant.getValue());
+        assertEquals(past.atZone(ZONE).toInstant(), instant.getValue());
         assertEquals(Set.of("once"), manager.scheduledTaskIds());
     }
 
@@ -107,7 +108,7 @@ class LocalScheduledTaskManagerTest {
         LocalScheduledTaskManager disabled = new LocalScheduledTaskManager(scheduler, false);
 
         disabled.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                START, false, true), job);
+                START, false, true), ZONE, job);
         disabled.runAsync(job);
 
         verify(scheduler, never()).schedule(any(Runnable.class), any(Trigger.class));
@@ -118,7 +119,7 @@ class LocalScheduledTaskManagerTest {
     @Test
     void destroyCancelsAll() {
         manager.reschedule(ScheduleTestData.disk("t1", Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                START, false, true), job);
+                START, false, true), ZONE, job);
 
         manager.destroy();
 

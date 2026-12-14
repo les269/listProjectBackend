@@ -10,6 +10,7 @@ import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
 import com.lsb.listProjectBackend.service.common.HostCredentialService;
 import com.lsb.listProjectBackend.service.common.NotificationService;
+import com.lsb.listProjectBackend.service.common.SettingService;
 import com.lsb.listProjectBackend.service.spider.*;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,9 @@ import org.junit.jupiter.api.Test;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import com.lsb.listProjectBackend.entity.dynamic.spider.UpdateControl;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,7 +34,14 @@ class SpiderPaginationExecutionServiceTest {
     private final Map<List<String>, SpiderPaginationDataTO> stored = new HashMap<>();
     private final SpiderPaginationExecutionService service = new SpiderPaginationExecutionService(configs, data,
             new SpiderPaginationParameterService(), requests, mock(HeadersService.class), mock(CookieListService.class),
-            new SpiderPaginationUpdatePolicy(), mock(HostCredentialService.class), mock(NotificationService.class));
+            new SpiderPaginationUpdatePolicy(), mock(HostCredentialService.class), mock(NotificationService.class),
+            systemTimeZone(Global.Timezones.ASIA_TAIPEI));
+
+    private static SettingService systemTimeZone(Global.Timezones timezone) {
+        SettingService settingService = mock(SettingService.class);
+        when(settingService.getSystemTimeZone()).thenReturn(timezone);
+        return settingService;
+    }
 
     private SpiderPaginationConfig configure() {
         var config = new SpiderPaginationConfig();
@@ -73,7 +83,7 @@ class SpiderPaginationExecutionServiceTest {
     }
 
     private void addOldRecord(String paginationId, String groupId) {
-        LocalDateTime time = LocalDateTime.now().minusDays(2);
+        Instant time = Instant.now().minus(2, ChronoUnit.DAYS);
         stored.put(List.of(paginationId, groupId, "old"), new SpiderPaginationDataTO(
                 paginationId, groupId, "old", Map.of("id", "old"), time, time, time));
     }
@@ -321,7 +331,7 @@ class SpiderPaginationExecutionServiceTest {
         control.setLastUpdateMode(Global.LastUpdateMode.FIXED);
         control.setLastUpdateDate(LocalDateTime.now().minusDays(1));
         config.setUpdateControl(control);
-        var oldTime = LocalDateTime.now().minusDays(2);
+        var oldTime = Instant.now().minus(2, ChronoUnit.DAYS);
         var old = new SpiderPaginationDataTO("test", "anime-2026", "a", Map.of("id", "a", "title", "old"),
                 oldTime, oldTime, oldTime);
         stored.put(List.of("test", "anime-2026", "a"), old);
@@ -347,7 +357,7 @@ class SpiderPaginationExecutionServiceTest {
         control.setLastUpdateMode(Global.LastUpdateMode.FIXED);
         control.setLastUpdateDate(LocalDateTime.now().minusDays(1));
         config.setUpdateControl(control);
-        var oldTime = LocalDateTime.now().minusDays(2);
+        var oldTime = Instant.now().minus(2, ChronoUnit.DAYS);
         var old = new SpiderPaginationDataTO("test", "anime-2026", "a", Map.of("id", "a"),
                 oldTime, oldTime, null);
         stored.put(List.of("test", "anime-2026", "a"), old);
@@ -371,7 +381,7 @@ class SpiderPaginationExecutionServiceTest {
         control.setLastUpdateMode(Global.LastUpdateMode.FIXED);
         control.setLastUpdateDate(LocalDateTime.now().minusDays(1));
         config.setUpdateControl(control);
-        LocalDateTime oldTime = LocalDateTime.now().minusDays(2);
+        Instant oldTime = Instant.now().minus(2, ChronoUnit.DAYS);
         for (String year : List.of("2025", "2026")) {
             String group = "anime-" + year;
             stored.put(List.of("test", group, "a"), new SpiderPaginationDataTO("test", group, "a",

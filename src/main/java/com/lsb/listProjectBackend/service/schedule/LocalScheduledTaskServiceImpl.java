@@ -10,6 +10,8 @@ import com.lsb.listProjectBackend.entity.local.schedule.LocalScheduledTask;
 import com.lsb.listProjectBackend.entity.local.schedule.LocalScheduledTaskLog;
 import com.lsb.listProjectBackend.mapper.schedule.LocalScheduledTaskMapper;
 import com.lsb.listProjectBackend.repository.local.schedule.LocalScheduledTaskRepository;
+import com.lsb.listProjectBackend.service.common.SettingService;
+import com.lsb.listProjectBackend.service.common.SystemTimeZoneChangedEvent;
 import com.lsb.listProjectBackend.service.schedule.handler.LocalScheduledTaskHandler;
 import com.lsb.listProjectBackend.service.schedule.handler.LocalScheduledTaskResult;
 import com.lsb.listProjectBackend.utils.Global;
@@ -21,7 +23,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -33,6 +37,9 @@ import java.util.UUID;
  * 本機排程任務 CRUD、啟動載入與執行流程。資料存在 local DB，不需要 @UseDynamic。
  * <p>
  * 依賴方向：Service → Manager（何時執行）、Runner（handler 分派），兩者都不反向依賴 Service。
+ * <p>
+ * 任務沒有設定 timeZone 時使用系統時區（setting.system_time_zone），每個操作在進入點讀一次；
+ * 系統時區改變時由 {@link SystemTimeZoneChangedEvent} 觸發重新排程。
  */
 @Slf4j
 @Service
@@ -48,6 +55,7 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
     private final LocalScheduledTaskLogService logService;
     private final LocalScheduledTaskRunner runner;
     private final LocalScheduledTaskManager manager;
+    private final SettingService settingService;
 
     private final LocalScheduledTaskMapper mapper;
 
@@ -60,8 +68,9 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
 
     @Override
     public LocalScheduledTaskTO getById(String taskId) {
+        Global.Timezones systemTimeZone = settingService.getSystemTimeZone();
         return taskRepository.findById(taskId).map(mapper::toDomain)
-                .map(task -> withNextRunTime(task, ZonedDateTime.now())).orElse(null);
+                .map(task -> withNextRunTime(task, systemTimeZone, ZonedDateTime.now())).orElse(null);
     }
 
     @Override
@@ -88,10 +97,11 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
                 ? Optional.empty()
                 : taskRepository.findById(to.taskId().trim());
 
+        Global.Timezones systemTimeZone = settingService.getSystemTimeZone();
         LocalScheduledTask entity = mapper.toEntity(to);
         entity.setTaskId(Utils.isBlank(to.taskId()) ? UUID.randomUUID().toString() : to.taskId().trim());
         entity.setTargetId(Utils.isBlank(to.targetId()) ? null : to.targetId().trim());
-        applySchedule(entity, to, existing);
+        applySchedule(entity, to, existing, LocalScheduleCalculator.resolveZone(to.timeZone(), systemTimeZone));
         // 執行狀態與建立時間由後端維護，不接受前端傳入
         entity.setLastRunTime(existing.map(LocalScheduledTask::getLastRunTime).orElse(null));
         entity.setLastStatus(existing.map(LocalScheduledTask::getLastStatus).orElse(null));
@@ -100,8 +110,9 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
         entity.setUpdatedTime(null);
 
         LocalScheduledTaskTO saved = mapper.toDomain(taskRepository.save(entity));
-        manager.reschedule(saved, () -> execute(saved.taskId(), Global.ScheduledTaskTriggerType.SCHEDULE));
-        return withNextRunTime(saved, ZonedDateTime.now());
+        manager.reschedule(saved, LocalScheduleCalculator.resolveZone(saved.timeZone(), systemTimeZone),
+                () -> execute(saved.taskId(), Global.ScheduledTaskTriggerType.SCHEDULE));
+        return withNextRunTime(saved, systemTimeZone, ZonedDateTime.now());
     }
 
     @Override
@@ -139,15 +150,15 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
         }
         int count = req.count() == null || req.count() < 1 ? DEFAULT_PREVIEW_COUNT
                 : Math.min(req.count(), MAX_PREVIEW_COUNT);
-        List<LocalDateTime> times = LocalScheduleCalculator.preview(req.scheduleType(), req.intervalValue(),
-                req.intervalUnit(), req.startTime(), req.timeZone(), count, ZonedDateTime.now());
+        ZoneId zone = LocalScheduleCalculator.resolveZone(req.timeZone(), settingService.getSystemTimeZone());
+        List<Instant> times = LocalScheduleCalculator.preview(req.scheduleType(), req.intervalValue(),
+                req.intervalUnit(), req.startTime(), zone, count, ZonedDateTime.now());
         LocalDateTime displayStart = req.scheduleType() == Global.ScheduleType.INTERVAL && req.startTime() == null
                 ? null
                 : req.startTime();
         String description = LocalScheduleCalculator.describe(req.scheduleType(), req.intervalValue(),
                 req.intervalUnit(), displayStart, Boolean.TRUE.equals(req.forceRunOnStartup()));
-        return new LocalSchedulePreviewTO(description,
-                LocalScheduleCalculator.resolveZone(req.timeZone()).getId(), times);
+        return new LocalSchedulePreviewTO(description, zone.getId(), times);
     }
 
     // ===== 啟動載入與執行 =====
@@ -173,10 +184,12 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
             taskRepository.markRunningAsFailed(INTERRUPTED_MESSAGE);
             logService.markRunningAsFailed(INTERRUPTED_MESSAGE);
             List<LocalScheduledTaskTO> tasks = mapper.toDomainList(taskRepository.findAllEnabled());
+            Global.Timezones systemTimeZone = settingService.getSystemTimeZone();
             tasks.forEach(task -> {
                 boolean forceRun = Boolean.TRUE.equals(task.forceRunOnStartup());
                 if (!(forceRun && task.scheduleType() == Global.ScheduleType.ONCE)) {
-                    manager.reschedule(task, () -> execute(task.taskId(), Global.ScheduledTaskTriggerType.SCHEDULE));
+                    manager.reschedule(task, LocalScheduleCalculator.resolveZone(task.timeZone(), systemTimeZone),
+                            () -> execute(task.taskId(), Global.ScheduledTaskTriggerType.SCHEDULE));
                 }
                 if (forceRun) {
                     manager.runAsync(() -> execute(task.taskId(), Global.ScheduledTaskTriggerType.STARTUP));
@@ -186,6 +199,21 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
         } catch (RuntimeException e) {
             log.error("載入本機排程任務失敗", e);
         }
+    }
+
+    /**
+     * 系統時區改變後，重新排程啟用中且沒有設定 timeZone 的任務；startTime 會改用新時區解讀。
+     * 排程關閉時 {@link LocalScheduledTaskManager#reschedule} 不會註冊，因此不需另外判斷。
+     */
+    @EventListener
+    public void onSystemTimeZoneChanged(SystemTimeZoneChangedEvent event) {
+        List<LocalScheduledTaskTO> tasks = mapper.toDomainList(taskRepository.findAllEnabled()).stream()
+                .filter(task -> task.timeZone() == null)
+                .toList();
+        ZoneId zone = event.systemTimeZone().toZoneId();
+        tasks.forEach(task -> manager.reschedule(task, zone,
+                () -> execute(task.taskId(), Global.ScheduledTaskTriggerType.SCHEDULE)));
+        log.info("系統時區改為 {}，已重新排程 {} 個未設定時區的任務", event.systemTimeZone(), tasks.size());
     }
 
     /**
@@ -246,9 +274,8 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
      * </ul>
      */
     private static void applySchedule(LocalScheduledTask entity, LocalScheduledTaskTO to,
-            Optional<LocalScheduledTask> existing) {
-        ZonedDateTime now = ZonedDateTime.now(LocalScheduleCalculator.resolveZone(to.timeZone()))
-                .truncatedTo(ChronoUnit.SECONDS);
+            Optional<LocalScheduledTask> existing, ZoneId zone) {
+        ZonedDateTime now = ZonedDateTime.now(zone).truncatedTo(ChronoUnit.SECONDS);
         switch (to.scheduleType()) {
             case NONE -> {
                 entity.setIntervalValue(null);
@@ -287,12 +314,16 @@ public class LocalScheduledTaskServiceImpl implements LocalScheduledTaskService 
     }
 
     private List<LocalScheduledTaskTO> withNextRunTime(List<LocalScheduledTaskTO> tasks) {
+        Global.Timezones systemTimeZone = settingService.getSystemTimeZone();
         ZonedDateTime now = ZonedDateTime.now();
-        return tasks.stream().map(task -> withNextRunTime(task, now)).toList();
+        return tasks.stream().map(task -> withNextRunTime(task, systemTimeZone, now)).toList();
     }
 
-    private static LocalScheduledTaskTO withNextRunTime(LocalScheduledTaskTO task, ZonedDateTime now) {
+    private static LocalScheduledTaskTO withNextRunTime(LocalScheduledTaskTO task, Global.Timezones systemTimeZone,
+            ZonedDateTime now) {
         return task.withNextRunTime(LocalScheduleCalculator.nextRunTime(task.scheduleType(), task.intervalValue(),
-                task.intervalUnit(), task.startTime(), task.timeZone(), task.enabled(), now).orElse(null));
+                task.intervalUnit(), task.startTime(), LocalScheduleCalculator.resolveZone(task.timeZone(),
+                        systemTimeZone),
+                task.enabled(), now).orElse(null));
     }
 }

@@ -4,6 +4,7 @@ import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.utils.Global;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -40,9 +41,12 @@ public final class LocalScheduleCalculator {
         };
     }
 
-    /** GMT_* 為固定偏移，地區時區會依夏令時間調整；空值使用伺服器時區。 */
-    public static ZoneId resolveZone(Global.Timezones timeZone) {
-        return timeZone == null ? ZoneId.systemDefault() : timeZone.toZoneId();
+    /**
+     * 任務實際使用的時區：任務有設定就用任務的，沒有就用系統時區（setting.system_time_zone）。
+     * GMT_* 為固定偏移，地區時區會依夏令時間調整。
+     */
+    public static ZoneId resolveZone(Global.Timezones taskTimeZone, Global.Timezones systemTimeZone) {
+        return (taskTimeZone == null ? systemTimeZone : taskTimeZone).toZoneId();
     }
 
     /**
@@ -92,48 +96,46 @@ public final class LocalScheduleCalculator {
     }
 
     /**
-     * 計算 now 之後的下一次排程執行時間（timeZone 的當地時間）。
+     * 計算 now 之後的下一次排程執行時間點；startTime 是 zone 的當地時間。
      * NONE 與停用任務回傳 empty；ONCE 回傳 startTime（若已過期代表將於啟動時補跑）。
      */
-    public static Optional<LocalDateTime> nextRunTime(Global.ScheduleType scheduleType, Long intervalValue,
-            Global.TimeUnit intervalUnit, LocalDateTime startTime, Global.Timezones timeZone, Boolean enabled,
+    public static Optional<Instant> nextRunTime(Global.ScheduleType scheduleType, Long intervalValue,
+            Global.TimeUnit intervalUnit, LocalDateTime startTime, ZoneId zone, Boolean enabled,
             ZonedDateTime now) {
         if (Boolean.FALSE.equals(enabled) || scheduleType == null || startTime == null) {
             return Optional.empty();
         }
         return switch (scheduleType) {
             case NONE -> Optional.empty();
-            case ONCE -> Optional.of(startTime);
+            case ONCE -> Optional.of(startTime.atZone(zone).toInstant());
             case INTERVAL -> {
                 if (intervalValue == null || intervalValue < 1 || intervalUnit == null) {
                     yield Optional.empty();
                 }
-                ZoneId zone = resolveZone(timeZone);
                 ZonedDateTime next = nextAfter(startTime.atZone(zone), intervalValue, toChronoUnit(intervalUnit),
                         now.withZoneSameInstant(zone).minusNanos(1));
-                yield Optional.of(next.toLocalDateTime());
+                yield Optional.of(next.toInstant());
             }
         };
     }
 
-    /** 預覽接下來 count 次執行時間（timeZone 的當地時間）。 */
-    public static List<LocalDateTime> preview(Global.ScheduleType scheduleType, Long intervalValue,
-            Global.TimeUnit intervalUnit, LocalDateTime startTime, Global.Timezones timeZone, int count,
+    /** 預覽接下來 count 次執行時間點；startTime 是 zone 的當地時間。 */
+    public static List<Instant> preview(Global.ScheduleType scheduleType, Long intervalValue,
+            Global.TimeUnit intervalUnit, LocalDateTime startTime, ZoneId zone, int count,
             ZonedDateTime now) {
         validate(scheduleType, intervalValue, intervalUnit);
-        ZoneId zone = resolveZone(timeZone);
         ZonedDateTime zonedNow = now.withZoneSameInstant(zone);
-        List<LocalDateTime> result = new ArrayList<>();
+        List<Instant> result = new ArrayList<>();
         switch (scheduleType) {
             case NONE -> {
             }
-            case ONCE -> result.add(onceStartTime(intervalValue, intervalUnit, zonedNow));
+            case ONCE -> result.add(onceStartTime(intervalValue, intervalUnit, zonedNow).atZone(zone).toInstant());
             case INTERVAL -> {
                 ZonedDateTime start = (startTime == null ? zonedNow.toLocalDateTime() : startTime).atZone(zone);
                 ChronoUnit unit = toChronoUnit(intervalUnit);
                 ZonedDateTime cursor = nextAfter(start, intervalValue, unit, zonedNow.minusNanos(1));
                 while (result.size() < count) {
-                    result.add(cursor.toLocalDateTime());
+                    result.add(cursor.toInstant());
                     cursor = nextAfter(start, intervalValue, unit, cursor);
                 }
             }

@@ -10,13 +10,15 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPagination;
 import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationConfig;
 import com.lsb.listProjectBackend.mapper.spider.SpiderPaginationMapper;
 import com.lsb.listProjectBackend.repository.dynamic.spider.SpiderPaginationRepository;
+import com.lsb.listProjectBackend.service.common.SettingService;
 import com.lsb.listProjectBackend.utils.JsonUtils;
 import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,8 @@ public class SpiderPaginationServiceImpl implements SpiderPaginationService {
     private final SpiderPaginationDataService spiderPaginationDataService;
 
     private final SpiderPaginationUpdatePolicy spiderPaginationUpdatePolicy;
+
+    private final SettingService settingService;
 
     @Override
     public List<SpiderPaginationTO> getAll() {
@@ -71,9 +75,10 @@ public class SpiderPaginationServiceImpl implements SpiderPaginationService {
         SpiderPaginationConfig config = req == null || req.paginationConfig() == null
                 ? new SpiderPaginationConfig()
                 : req.paginationConfig();
-        LocalDateTime now = LocalDateTime.now();
+        ZonedDateTime now = ZonedDateTime.now(settingService.getSystemTimeZone().toZoneId());
         try {
-            List<Map<String, Object>> combinations = spiderPaginationParameterService.expand(config.getParamSettings(), now);
+            List<Map<String, Object>> combinations = spiderPaginationParameterService.expand(
+                    config.getParamSettings(), now.toLocalDateTime());
             // 未儲存的新設定沒有既有資料，全部視為新群組
             Map<String, List<SpiderPaginationDataTO>> existing = req == null || Utils.isBlank(req.spiderPaginationId())
                     ? Map.of()
@@ -81,7 +86,7 @@ public class SpiderPaginationServiceImpl implements SpiderPaginationService {
                             .collect(Collectors.groupingBy(SpiderPaginationDataTO::groupId));
             return combinations.stream().map(params -> {
                 String groupId = JsonUtils.replaceValueByJsonPath(config.getGroupIdTemplate(), params);
-                LocalDateTime lastSuccessTime = spiderPaginationUpdatePolicy.groupLastSuccessTime(
+                Instant lastSuccessTime = spiderPaginationUpdatePolicy.groupLastSuccessTime(
                         existing.getOrDefault(groupId, List.of()));
                 return new SpiderPaginationParamPreviewTO(params, groupId,
                         JsonUtils.replaceValueByJsonPath(config.getStartUrl(), params), lastSuccessTime,

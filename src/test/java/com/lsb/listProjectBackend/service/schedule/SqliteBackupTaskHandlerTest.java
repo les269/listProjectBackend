@@ -52,6 +52,7 @@ class SqliteBackupTaskHandlerTest {
             statement.execute("CREATE TABLE item (name TEXT)");
             statement.execute("INSERT INTO item VALUES ('hello')");
         }
+        when(settings.getSystemTimeZone()).thenReturn(Global.Timezones.ASIA_TAIPEI);
         when(configs.getById("main")).thenReturn(config("main", Global.DatabaseType.SQLITE, "jdbc:sqlite:" + source));
         when(configs.getById("pg")).thenReturn(config("pg", Global.DatabaseType.POSTGRESQL,
                 "jdbc:postgresql://localhost/db"));

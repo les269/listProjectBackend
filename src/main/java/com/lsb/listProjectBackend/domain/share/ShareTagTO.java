@@ -1,6 +1,6 @@
 package com.lsb.listProjectBackend.domain.share;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-public record ShareTagTO(String shareTagId, String shareTagName, LocalDateTime updatedTime) {
+public record ShareTagTO(String shareTagId, String shareTagName, Instant updatedTime) {
 }

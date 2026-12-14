@@ -22,6 +22,9 @@ public enum ErrorCode {
     /** 底層驗證失敗（IllegalArgumentException 等），原文放在 {@code args.detail}。 */
     INVALID_ARGUMENT(HttpStatus.BAD_REQUEST, "參數錯誤: {detail}"),
 
+    // setting
+    SYSTEM_TIME_ZONE_INVALID(HttpStatus.BAD_REQUEST, "system_time_zone 必須是 Timezones 的名稱，例如 ASIA_TAIPEI: {value}"),
+
     // spider
     SPIDER_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到爬蟲配置: {spiderId}"),
     SPIDER_PRIME_KEY_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "該爬蟲無法使用主鍵進行爬蟲: {spiderId}"),

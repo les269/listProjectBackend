@@ -11,8 +11,12 @@ public class Global {
     public static final String DYNAMIC_POSTGRESQL_SQL_FILE_NAME = "dynamic-postgresql.sql";
     public static final String CURRENT_DYNAMIC_DB_SETTING_NAME = "current_dynamic_database";
     public static final String DEFAULT_DYNAMIC_DB_KEY = "default";
-    /** 伺服器時區，啟動時設為 JVM 預設時區，所有 LocalDateTime 都以此時區解讀。 */
-    public static final String SERVER_TIME_ZONE = "Asia/Taipei";
+    /** 伺服器時區，啟動時設為 JVM 預設時區；DB 存的時間點（LocalDateTime）都是 UTC。 */
+    public static final String SERVER_TIME_ZONE = "UTC";
+    /** 系統時區設定：使用者所在的時區，用於排程預設時區、爬蟲的「現在」與前端顯示。值為 {@link Timezones} 名稱。 */
+    public static final String SYSTEM_TIME_ZONE_SETTING_NAME = "system_time_zone";
+    /** system_time_zone 不存在或不合法時使用的時區。 */
+    public static final Timezones DEFAULT_SYSTEM_TIME_ZONE = Timezones.UTC;
 
     public enum ThemeHeaderType {
         imageList, table

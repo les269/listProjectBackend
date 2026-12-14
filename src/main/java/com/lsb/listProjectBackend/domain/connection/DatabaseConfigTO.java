@@ -1,6 +1,6 @@
 package com.lsb.listProjectBackend.domain.connection;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import com.lsb.listProjectBackend.utils.Global;
 
@@ -19,6 +19,6 @@ public record DatabaseConfigTO(
                 String additionalProperties,
                 Integer enabled,
                 String description,
-                LocalDateTime createdTime,
-                LocalDateTime updatedTime) {
+                Instant createdTime,
+                Instant updatedTime) {
 }

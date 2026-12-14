@@ -15,6 +15,7 @@ import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
 import com.lsb.listProjectBackend.service.common.HostCredentialService;
 import com.lsb.listProjectBackend.service.common.NotificationService;
+import com.lsb.listProjectBackend.service.common.SettingService;
 import com.lsb.listProjectBackend.utils.Global;
 import com.lsb.listProjectBackend.utils.JsonUtils;
 import com.lsb.listProjectBackend.utils.Utils;
@@ -22,7 +23,10 @@ import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +46,7 @@ public class SpiderPaginationExecutionService {
     private final SpiderPaginationUpdatePolicy updatePolicy;
     private final HostCredentialService hostCredentialService;
     private final NotificationService notificationService;
+    private final SettingService settingService;
 
     public List<SpiderPaginationDataTO> execute(String spiderPaginationId) throws Exception {
         return execute(spiderPaginationId, false);
@@ -61,7 +66,7 @@ public class SpiderPaginationExecutionService {
             throws Exception {
         ExecutionContext context = createExecutionContext(spiderPaginationId, force);
         List<Map<String, Object>> combinations = parameterService.expand(
-                context.getConfig().getParamSettings(), LocalDateTime.now());
+                context.getConfig().getParamSettings(), LocalDateTime.now(context.getSystemZone()));
         List<SpiderPaginationDataTO> records;
         if (Utils.isBlank(targetGroupId)) {
             records = dataService.getBySpiderPaginationId(spiderPaginationId);
@@ -97,7 +102,7 @@ public class SpiderPaginationExecutionService {
         // 例如參數 year = [2025, 2026]、template = "anime-{{$.year}}"、指定 ["anime-2026"]
         // 跟targetGroupIds比對保留當前參數組有的參數
         List<Map<String, Object>> combinations = parameterService.expand(
-                context.getConfig().getParamSettings(), LocalDateTime.now())
+                context.getConfig().getParamSettings(), LocalDateTime.now(context.getSystemZone()))
                 .stream()
                 .filter(params -> targets.contains(JsonUtils.replaceValueByJsonPath(groupIdTemplate, params)))
                 .toList();
@@ -187,7 +192,8 @@ public class SpiderPaginationExecutionService {
         var headers = headersService.getByRefIdAndType(spiderPaginationId, Global.HeadersMapType.SPIDER_PAGINATION);
         var cookies = cookieListService.getByRefIdAndType(spiderPaginationId,
                 Global.CookieListMapType.SPIDER_PAGINATION);
-        var context = new ExecutionContext(spiderPaginationId, config, headers, cookies, force);
+        ZoneId systemZone = settingService.getSystemTimeZone().toZoneId();
+        var context = new ExecutionContext(spiderPaginationId, config, headers, cookies, force, systemZone);
         context.setReplaceValueMaps(executionService.loadReplaceValueMaps(config.getExtractionRuleList(),
                 headers == null ? List.of() : List.of(headers), cookies == null ? List.of() : List.of(cookies)));
         context.setHostCredentials(hostCredentialService.getAllMap());
@@ -201,9 +207,9 @@ public class SpiderPaginationExecutionService {
             throws Exception {
         String groupId = JsonUtils.replaceValueByJsonPath(context.getConfig().getGroupIdTemplate(), params);
         Map<String, SpiderPaginationDataTO> existingInGroup = existing.getOrDefault(groupId, Map.of());
-        LocalDateTime lastSuccessTime = updatePolicy.groupLastSuccessTime(existingInGroup.values());
-        if (!updatePolicy.shouldUpdate(lastSuccessTime, context.getConfig(), params, LocalDateTime.now(),
-                context.isForce())) {
+        Instant lastSuccessTime = updatePolicy.groupLastSuccessTime(existingInGroup.values());
+        if (!updatePolicy.shouldUpdate(lastSuccessTime, context.getConfig(), params,
+                ZonedDateTime.now(context.getSystemZone()), context.isForce())) {
             return;
         }
         String url = JsonUtils.replaceValueByJsonPath(context.getConfig().getStartUrl(), params);
@@ -234,7 +240,7 @@ public class SpiderPaginationExecutionService {
             url = next != null ? next.toString() : null;
         }
         // 整組翻頁完成才標記成功，資料統一在執行迴圈外儲存。
-        LocalDateTime completedTime = LocalDateTime.now();
+        Instant completedTime = Instant.now();
         saved.replaceAll((dataId, record) -> new SpiderPaginationDataTO(record.spiderPaginationId(),
                 record.groupId(), dataId, record.data(), record.createdTime(), record.updatedTime(), completedTime));
         completedGroups.add(groupId);

@@ -11,7 +11,9 @@ import com.lsb.listProjectBackend.utils.Utils;
 import org.springframework.stereotype.Service;
 
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
@@ -20,6 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * 分頁爬蟲的更新控制。
+ * <p>
+ * 截止時間（lastUpdateDate、USE_PARAM）是系統時區的牆上時間，因此判斷時把 lastSuccessTime（UTC 時間點）
+ * 轉成 now 的時區，整個比較都在同一個時區的當地時間內進行；呼叫端傳入的 now 必須是系統時區。
+ */
 @Service
 public class SpiderPaginationUpdatePolicy {
     /**
@@ -32,9 +40,9 @@ public class SpiderPaginationUpdatePolicy {
      * 代表失敗發生在上次成功之後，回傳 null 要求重抓；較早的 null 資料是之後已成功、但沒再抓到的舊資料，忽略。
      * 沒有資料或從未成功過時也回傳 null。
      */
-    public LocalDateTime groupLastSuccessTime(Collection<SpiderPaginationDataTO> records) {
-        LocalDateTime latest = records.stream().map(SpiderPaginationDataTO::lastSuccessTime)
-                .filter(Objects::nonNull).max(LocalDateTime::compareTo).orElse(null);
+    public Instant groupLastSuccessTime(Collection<SpiderPaginationDataTO> records) {
+        Instant latest = records.stream().map(SpiderPaginationDataTO::lastSuccessTime)
+                .filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
         if (latest == null) {
             return null;
         }
@@ -44,17 +52,18 @@ public class SpiderPaginationUpdatePolicy {
         return failedAfterLatest ? null : latest;
     }
 
-    public boolean shouldUpdate(LocalDateTime lastSuccessTime, SpiderPaginationConfig config,
-            Map<String, Object> params, LocalDateTime now, boolean force) {
+    public boolean shouldUpdate(Instant lastSuccessTime, SpiderPaginationConfig config,
+            Map<String, Object> params, ZonedDateTime now, boolean force) {
         if (force || config.getUpdateControl() == null || lastSuccessTime == null) {
             return true;
         }
+        LocalDateTime localNow = now.toLocalDateTime();
         LocalDateTime deadline = deadline(config, params);
-        LocalDateTime intervalEnd = intervalEnd(lastSuccessTime, config);
-        if (deadline != null && now.isAfter(deadline)) {
+        LocalDateTime intervalEnd = intervalEnd(LocalDateTime.ofInstant(lastSuccessTime, now.getZone()), config);
+        if (deadline != null && localNow.isAfter(deadline)) {
             return false;
         }
-        return intervalEnd == null || !intervalEnd.isAfter(now);
+        return intervalEnd == null || !intervalEnd.isAfter(localNow);
     }
 
     /**
@@ -62,18 +71,19 @@ public class SpiderPaginationUpdatePolicy {
      * 新群組、上次失敗、沒有更新控制或沒有更新間隔時回傳 null（每次執行都會更新）；
      * 已過截止時間，或間隔到期時已超過截止時間時也回傳 null（不會再更新）。
      */
-    public LocalDateTime nextUpdateTime(LocalDateTime lastSuccessTime, SpiderPaginationConfig config,
-            Map<String, Object> params, LocalDateTime now) {
+    public Instant nextUpdateTime(Instant lastSuccessTime, SpiderPaginationConfig config,
+            Map<String, Object> params, ZonedDateTime now) {
         if (config.getUpdateControl() == null || lastSuccessTime == null) {
             return null;
         }
+        LocalDateTime localNow = now.toLocalDateTime();
         LocalDateTime deadline = deadline(config, params);
-        LocalDateTime intervalEnd = intervalEnd(lastSuccessTime, config);
+        LocalDateTime intervalEnd = intervalEnd(LocalDateTime.ofInstant(lastSuccessTime, now.getZone()), config);
         if (intervalEnd == null
-                || deadline != null && (now.isAfter(deadline) || intervalEnd.isAfter(deadline))) {
+                || deadline != null && (localNow.isAfter(deadline) || intervalEnd.isAfter(deadline))) {
             return null;
         }
-        return intervalEnd;
+        return intervalEnd.atZone(now.getZone()).toInstant();
     }
 
     /**

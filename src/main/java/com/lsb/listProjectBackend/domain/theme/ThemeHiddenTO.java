@@ -1,6 +1,6 @@
 package com.lsb.listProjectBackend.domain.theme;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-public record ThemeHiddenTO(String headerId, LocalDateTime updatedTime) {
+public record ThemeHiddenTO(String headerId, Instant updatedTime) {
 }

@@ -15,6 +15,7 @@ import com.lsb.listProjectBackend.service.common.CookieListService;
 import com.lsb.listProjectBackend.service.common.HeadersService;
 import com.lsb.listProjectBackend.service.common.HostCredentialService;
 import com.lsb.listProjectBackend.service.common.NotificationService;
+import com.lsb.listProjectBackend.service.common.SettingService;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
 
@@ -184,8 +185,11 @@ class ReplaceValueMapExecutionTest {
         when(second.execute()).thenReturn(secondResponse);
         doReturn(first).when(requests).getConnection("https://example.test/1");
         doReturn(second).when(requests).getConnection("https://example.test/2");
+        var settingService = mock(SettingService.class);
+        when(settingService.getSystemTimeZone()).thenReturn(Global.Timezones.ASIA_TAIPEI);
         var service = new SpiderPaginationExecutionService(configs, data, parameters, requests, headers, cookies,
-                new SpiderPaginationUpdatePolicy(), mock(HostCredentialService.class), mock(NotificationService.class));
+                new SpiderPaginationUpdatePolicy(), mock(HostCredentialService.class), mock(NotificationService.class),
+                settingService);
 
         var results = service.execute("pages");
 

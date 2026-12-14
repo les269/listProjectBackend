@@ -9,6 +9,7 @@ import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,7 +71,7 @@ class NotificationServiceImplTest {
                 notification("same", null, 1, before),
                 notification("later", null, 1, before.plusSeconds(1))));
 
-        service.readAll(before);
+        service.readAll(before.toInstant(ZoneOffset.UTC));
 
         verify(repository).markRead(eq(List.of("seen", "same")), any(LocalDateTime.class));
     }

@@ -19,7 +19,9 @@ import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -77,7 +79,7 @@ class SpiderJobServiceTest {
         ArgumentCaptor<List<SpiderJob>> saved = ArgumentCaptor.forClass(List.class);
         verify(spiderJobRepository).saveAll(saved.capture());
         assertEquals("8081", saved.getValue().getFirst().getInstanceKey());
-        assertEquals(job.createTime(), saved.getValue().getFirst().getHeartbeatTime());
+        assertEquals(job.createTime(), saved.getValue().getFirst().getHeartbeatTime().toInstant(ZoneOffset.UTC));
         verify(eventStreamService).publishSpiderJobs(anyList());
         // 送出時只排入背景，不在請求執行緒執行
         verify(spiderJobRepository, never()).markRunning(anyString(), any());
@@ -276,7 +278,7 @@ class SpiderJobServiceTest {
     private SpiderJob activeJob(String... lockKeys) {
         SpiderJob job = spiderJobMapper.toEntity(new SpiderJobTO("active", Global.SpiderJobType.GROUP_DATASET,
                 "刷新群組 g", List.of(lockKeys), "db-a", Map.of(), Global.SpiderJobStatus.RUNNING, null,
-                LocalDateTime.now(), LocalDateTime.now(), null));
+                Instant.now(), Instant.now(), null));
         job.setInstanceKey("8081");
         job.setHeartbeatTime(LocalDateTime.now());
         return job;

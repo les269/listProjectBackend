@@ -12,6 +12,7 @@ import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.util.List;
@@ -34,7 +35,8 @@ class SettingServiceDatabaseSwitchTest {
     private final DynamicDataSourceRefresher dynamicDataSourceRefresher = mock(DynamicDataSourceRefresher.class);
     private final SpiderJobService spiderJobService = mock(SpiderJobService.class);
     private final SettingServiceImpl service = new SettingServiceImpl(settingRepository, databaseConfigService,
-            dynamicDataSourceRefresher, spiderJobService, Mappers.getMapper(SettingMapper.class));
+            dynamicDataSourceRefresher, spiderJobService, mock(ApplicationEventPublisher.class),
+            Mappers.getMapper(SettingMapper.class));
 
     @BeforeEach
     void setup() {

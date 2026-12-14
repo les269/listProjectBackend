@@ -7,6 +7,7 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.SpiderPaginationConfig;
 import com.lsb.listProjectBackend.entity.dynamic.spider.UpdateControl;
 import com.lsb.listProjectBackend.mapper.spider.SpiderPaginationMapper;
 import com.lsb.listProjectBackend.repository.dynamic.spider.SpiderPaginationRepository;
+import com.lsb.listProjectBackend.service.common.SettingService;
 import com.lsb.listProjectBackend.service.spider.SpiderPaginationDataService;
 import com.lsb.listProjectBackend.service.spider.SpiderPaginationParameterService;
 import com.lsb.listProjectBackend.service.spider.SpiderPaginationServiceImpl;
@@ -14,7 +15,10 @@ import com.lsb.listProjectBackend.service.spider.SpiderPaginationUpdatePolicy;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -26,7 +30,13 @@ class SpiderPaginationPreviewParamsTest {
     private final SpiderPaginationDataService data = mock(SpiderPaginationDataService.class);
     private final SpiderPaginationServiceImpl service = new SpiderPaginationServiceImpl(
             mock(SpiderPaginationRepository.class), mock(SpiderPaginationMapper.class),
-            new SpiderPaginationParameterService(), data, new SpiderPaginationUpdatePolicy());
+            new SpiderPaginationParameterService(), data, new SpiderPaginationUpdatePolicy(), taipeiSettingService());
+
+    private static SettingService taipeiSettingService() {
+        SettingService settingService = mock(SettingService.class);
+        when(settingService.getSystemTimeZone()).thenReturn(Global.Timezones.ASIA_TAIPEI);
+        return settingService;
+    }
 
     private SpiderPaginationConfig config() {
         var config = new SpiderPaginationConfig();
@@ -45,14 +55,14 @@ class SpiderPaginationPreviewParamsTest {
         return config;
     }
 
-    private SpiderPaginationDataTO record(String groupId, String dataId, LocalDateTime lastSuccessTime) {
+    private SpiderPaginationDataTO record(String groupId, String dataId, Instant lastSuccessTime) {
         return new SpiderPaginationDataTO("test", groupId, dataId, Map.of(), null, null, lastSuccessTime);
     }
 
     @Test
     void computesUpdateControlPerGroupWithOneQuery() {
-        LocalDateTime recent = LocalDateTime.now().minusHours(1);
-        LocalDateTime old = LocalDateTime.now().minusDays(2);
+        Instant recent = Instant.now().minus(1, ChronoUnit.HOURS);
+        Instant old = Instant.now().minus(2, ChronoUnit.DAYS);
         when(data.getBySpiderPaginationId("test")).thenReturn(List.of(
                 // 2024：間隔已到
                 record("anime-2024", "a", old),
@@ -75,8 +85,8 @@ class SpiderPaginationPreviewParamsTest {
         assertFalse(result.get(1).willUpdate());
         assertNull(result.get(2).lastSuccessTime());
         assertTrue(result.get(2).willUpdate());
-        assertEquals(old.plusDays(1), result.get(0).nextUpdateTime());
-        assertEquals(recent.plusDays(1), result.get(1).nextUpdateTime());
+        assertEquals(old.plus(1, ChronoUnit.DAYS), result.get(0).nextUpdateTime());
+        assertEquals(recent.plus(1, ChronoUnit.DAYS), result.get(1).nextUpdateTime());
         assertNull(result.get(2).nextUpdateTime());
         verify(data, times(1)).getBySpiderPaginationId("test");
     }
@@ -93,11 +103,11 @@ class SpiderPaginationPreviewParamsTest {
 
     @Test
     void nextUpdateTimeIsNullWhenDeadlineBlocksFurtherUpdates() {
-        LocalDateTime recent = LocalDateTime.now().minusHours(1);
+        Instant recent = Instant.now().minus(1, ChronoUnit.HOURS);
         var config = config();
         config.getUpdateControl().setLastUpdateMode(Global.LastUpdateMode.FIXED);
-        // 截止時間在間隔到期之前，之後不會再更新
-        config.getUpdateControl().setLastUpdateDate(LocalDateTime.now().plusHours(1));
+        // 截止時間在間隔到期之前，之後不會再更新；截止時間是系統時區（台灣）的當地時間
+        config.getUpdateControl().setLastUpdateDate(LocalDateTime.now(ZoneId.of("Asia/Taipei")).plusHours(1));
         when(data.getBySpiderPaginationId("test")).thenReturn(List.of(record("anime-2024", "a", recent)));
 
         var first = service.previewParams(new SpiderPaginationTO("test", config, null, null)).getFirst();
@@ -111,7 +121,7 @@ class SpiderPaginationPreviewParamsTest {
         var config = config();
         config.getUpdateControl().setUpdateInterval(0);
         when(data.getBySpiderPaginationId("test")).thenReturn(List.of(
-                record("anime-2024", "a", LocalDateTime.now().minusDays(2))));
+                record("anime-2024", "a", Instant.now().minus(2, ChronoUnit.DAYS))));
 
         assertThrows(LsbException.class, () -> service.previewParams(new SpiderPaginationTO("test", config, null, null)));
     }

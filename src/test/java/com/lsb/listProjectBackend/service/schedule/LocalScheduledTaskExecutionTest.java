@@ -4,6 +4,7 @@ import com.lsb.listProjectBackend.domain.schedule.LocalScheduledTaskTO;
 import com.lsb.listProjectBackend.entity.local.schedule.LocalScheduledTask;
 import com.lsb.listProjectBackend.entity.local.schedule.LocalScheduledTaskLog;
 import com.lsb.listProjectBackend.mapper.schedule.LocalScheduledTaskMapper;
+import com.lsb.listProjectBackend.service.common.SettingService;
 import com.lsb.listProjectBackend.repository.local.schedule.LocalScheduledTaskLogRepository;
 import com.lsb.listProjectBackend.repository.local.schedule.LocalScheduledTaskRepository;
 import com.lsb.listProjectBackend.service.schedule.handler.LocalScheduledTaskHandler;
@@ -47,6 +48,7 @@ class LocalScheduledTaskExecutionTest {
     private final LocalScheduledTaskRepository tasks = mock(LocalScheduledTaskRepository.class);
     private final LocalScheduledTaskLogRepository logs = mock(LocalScheduledTaskLogRepository.class);
     private final LocalScheduledTaskManager manager = mock(LocalScheduledTaskManager.class);
+    private final SettingService settingService = mock(SettingService.class);
     private final LocalScheduledTaskHandler handler = mock(LocalScheduledTaskHandler.class);
     private final List<LocalScheduledTaskLog> savedLogs = new ArrayList<>();
     private final Map<String, LocalScheduledTask> stored = new HashMap<>();
@@ -58,7 +60,7 @@ class LocalScheduledTaskExecutionTest {
         when(handler.type()).thenReturn(Global.LocalScheduledTaskType.DISK_REFRESH);
         LocalScheduledTaskMapper mapper = Mappers.getMapper(LocalScheduledTaskMapper.class);
         service = new LocalScheduledTaskServiceImpl(tasks, new LocalScheduledTaskLogServiceImpl(logs, mapper),
-                new LocalScheduledTaskRunner(List.of(handler)), manager, mapper);
+                new LocalScheduledTaskRunner(List.of(handler)), manager, settingService, mapper);
         // 模擬 findRunnable 的 SQL 條件：已啟用，或手動執行
         when(tasks.findRunnable(anyString(), anyBoolean())).thenAnswer(call -> {
             LocalScheduledTask task = stored.get(call.<String>getArgument(0));
@@ -77,9 +79,10 @@ class LocalScheduledTaskExecutionTest {
             return null;
         }).when(manager).runAsync(any());
         doAnswer(call -> {
-            scheduledJobs.put(call.<LocalScheduledTaskTO>getArgument(0).taskId(), call.getArgument(1));
+            scheduledJobs.put(call.<LocalScheduledTaskTO>getArgument(0).taskId(), call.getArgument(2));
             return null;
-        }).when(manager).reschedule(any(), any());
+        }).when(manager).reschedule(any(), any(), any());
+        when(settingService.getSystemTimeZone()).thenReturn(Global.Timezones.ASIA_TAIPEI);
         when(manager.isEnabled()).thenReturn(true);
     }
 
@@ -92,7 +95,7 @@ class LocalScheduledTaskExecutionTest {
 
         verify(tasks, never()).markRunningAsFailed(any());
         verify(logs, never()).markRunningAsFailed(any(), any());
-        verify(manager, never()).reschedule(any(), any());
+        verify(manager, never()).reschedule(any(), any(), any());
         verify(manager, never()).runAsync(any());
     }
 

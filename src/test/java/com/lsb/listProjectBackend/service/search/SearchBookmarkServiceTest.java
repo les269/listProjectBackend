@@ -15,7 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.http.HttpStatus;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,7 +43,7 @@ class SearchBookmarkServiceTest {
             return entity;
         });
         var result = service.update(new SearchBookmarkTO("b1", "Bookmark",
-                LocalDateTime.MIN, LocalDateTime.MIN));
+                Instant.EPOCH, Instant.EPOCH));
         assertEquals("b1", result.id());
         verify(bookmarks).saveAndFlush(any());
     }
@@ -56,10 +58,10 @@ class SearchBookmarkServiceTest {
         when(bookmarks.findById("b1")).thenReturn(Optional.of(entity));
         when(bookmarks.saveAndFlush(entity)).thenReturn(entity);
 
-        var result = service.update(new SearchBookmarkTO("b1", "New", LocalDateTime.MIN, LocalDateTime.MIN));
+        var result = service.update(new SearchBookmarkTO("b1", "New", Instant.EPOCH, Instant.EPOCH));
         assertEquals("New", result.name());
-        assertEquals(LocalDateTime.of(2026, 1, 1, 0, 0), result.createdTime());
-        assertEquals(LocalDateTime.of(2026, 2, 1, 0, 0), result.updatedTime());
+        assertEquals(Instant.parse("2026-01-01T00:00:00Z"), result.createdTime());
+        assertEquals(Instant.parse("2026-02-01T00:00:00Z"), result.updatedTime());
     }
 
     @Test
@@ -76,7 +78,7 @@ class SearchBookmarkServiceTest {
         when(bookmarks.existsById("b1")).thenReturn(true);
         when(items.findById(new SearchBookmarkItemPK("b1", ""))).thenReturn(Optional.empty());
         when(items.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-        var result = service.updateItem(new SearchBookmarkItemTO("b1", "", 2, LocalDateTime.MIN, LocalDateTime.MIN));
+        var result = service.updateItem(new SearchBookmarkItemTO("b1", "", 2, Instant.EPOCH, Instant.EPOCH));
         assertEquals("b1", result.id());
         assertEquals("", result.value());
         assertEquals(1, result.seq());
@@ -94,12 +96,12 @@ class SearchBookmarkServiceTest {
         when(bookmarks.existsById("b1")).thenReturn(true);
         when(items.findById(new SearchBookmarkItemPK("b1", "new"))).thenReturn(Optional.of(entity));
         when(items.saveAndFlush(entity)).thenReturn(entity);
-        var result = service.updateItem(new SearchBookmarkItemTO("b1", "new", 3, LocalDateTime.MIN, null));
+        var result = service.updateItem(new SearchBookmarkItemTO("b1", "new", 3, Instant.EPOCH, null));
         assertEquals("new", result.value());
         assertEquals(3, entity.getSeq());
         assertEquals(3, result.seq());
-        assertEquals(entity.getCreatedTime(), result.createdTime());
-        assertNotEquals(LocalDateTime.MIN, result.createdTime());
+        assertEquals(entity.getCreatedTime().toInstant(ZoneOffset.UTC), result.createdTime());
+        assertNotEquals(Instant.EPOCH, result.createdTime());
     }
 
     @Test

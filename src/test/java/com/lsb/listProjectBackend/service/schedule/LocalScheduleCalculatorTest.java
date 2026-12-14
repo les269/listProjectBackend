@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class LocalScheduleCalculatorTest {
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
+    private static final ZoneId GMT_P08 = Global.Timezones.GMT_P08.toZoneId();
+    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
     private static ZonedDateTime at(String text) {
         return LocalDateTime.parse(text).atZone(TAIPEI);
@@ -99,26 +101,26 @@ class LocalScheduleCalculatorTest {
     void previewForEachScheduleType() {
         ZonedDateTime now = at("2026-12-01T10:00");
         assertEquals(List.of(), LocalScheduleCalculator.preview(Global.ScheduleType.NONE, null, null, null,
-                Global.Timezones.GMT_P08, 5, now));
-        assertEquals(List.of(LocalDateTime.parse("2026-12-01T10:30")), LocalScheduleCalculator.preview(
-                Global.ScheduleType.ONCE, 30L, Global.TimeUnit.MINUTE, null, Global.Timezones.GMT_P08, 5, now));
-        assertEquals(List.of(LocalDateTime.parse("2026-12-01T18:30"), LocalDateTime.parse("2026-12-02T18:30")),
+                GMT_P08, 5, now));
+        assertEquals(List.of(Instant.parse("2026-12-01T02:30:00Z")), LocalScheduleCalculator.preview(
+                Global.ScheduleType.ONCE, 30L, Global.TimeUnit.MINUTE, null, GMT_P08, 5, now));
+        assertEquals(List.of(Instant.parse("2026-12-01T10:30:00Z"), Instant.parse("2026-12-02T10:30:00Z")),
                 LocalScheduleCalculator.preview(Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                        LocalDateTime.parse("2026-11-01T18:30"), Global.Timezones.GMT_P08, 2, now));
+                        LocalDateTime.parse("2026-11-01T18:30"), GMT_P08, 2, now));
     }
 
     @Test
     void nextRunTimeRespectsEnabledAndType() {
         ZonedDateTime now = at("2026-12-01T10:00");
         LocalDateTime start = LocalDateTime.parse("2026-11-01T18:30");
-        assertEquals(Optional.of(LocalDateTime.parse("2026-12-01T18:30")), LocalScheduleCalculator.nextRunTime(
-                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, Global.Timezones.GMT_P08, true, now));
+        assertEquals(Optional.of(Instant.parse("2026-12-01T10:30:00Z")), LocalScheduleCalculator.nextRunTime(
+                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, GMT_P08, true, now));
         assertEquals(Optional.empty(), LocalScheduleCalculator.nextRunTime(
-                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, Global.Timezones.GMT_P08, false, now));
-        assertEquals(Optional.of(start), LocalScheduleCalculator.nextRunTime(
-                Global.ScheduleType.ONCE, 1L, Global.TimeUnit.DAY, start, Global.Timezones.GMT_P08, true, now));
+                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, GMT_P08, false, now));
+        assertEquals(Optional.of(Instant.parse("2026-11-01T10:30:00Z")), LocalScheduleCalculator.nextRunTime(
+                Global.ScheduleType.ONCE, 1L, Global.TimeUnit.DAY, start, GMT_P08, true, now));
         assertEquals(Optional.empty(), LocalScheduleCalculator.nextRunTime(
-                Global.ScheduleType.NONE, null, null, null, Global.Timezones.GMT_P08, true, now));
+                Global.ScheduleType.NONE, null, null, null, GMT_P08, true, now));
     }
 
     @Test
@@ -136,27 +138,49 @@ class LocalScheduleCalculatorTest {
 
     @Test
     void resolvesGlobalTimezones() {
-        assertEquals(ZoneId.systemDefault(), LocalScheduleCalculator.resolveZone(null));
-        assertEquals("GMT+08:00", LocalScheduleCalculator.resolveZone(Global.Timezones.GMT_P08).getId());
-        assertEquals("GMT-12:00", LocalScheduleCalculator.resolveZone(Global.Timezones.GMT_M12).getId());
+        assertEquals("GMT+08:00",
+                LocalScheduleCalculator.resolveZone(Global.Timezones.GMT_P08, Global.Timezones.UTC).getId());
+        assertEquals("GMT-12:00",
+                LocalScheduleCalculator.resolveZone(Global.Timezones.GMT_M12, Global.Timezones.UTC).getId());
         assertEquals("America/New_York",
-                LocalScheduleCalculator.resolveZone(Global.Timezones.AMERICA_NEW_YORK).getId());
+                LocalScheduleCalculator.resolveZone(Global.Timezones.AMERICA_NEW_YORK, Global.Timezones.UTC).getId());
         // 所有列舉值都必須能轉成 ZoneId
         for (Global.Timezones timezone : Global.Timezones.values()) {
-            LocalScheduleCalculator.resolveZone(timezone);
+            LocalScheduleCalculator.resolveZone(timezone, Global.Timezones.UTC);
         }
+    }
+
+    @Test
+    void taskWithoutTimeZoneUsesSystemTimeZone() {
+        assertEquals("Asia/Taipei",
+                LocalScheduleCalculator.resolveZone(null, Global.Timezones.ASIA_TAIPEI).getId());
+        assertEquals("GMT+08:00",
+                LocalScheduleCalculator.resolveZone(Global.Timezones.GMT_P08, Global.Timezones.AMERICA_NEW_YORK)
+                        .getId());
+    }
+
+    @Test
+    void systemTimeZoneWithDaylightSavingShiftsTasksWithoutTimeZone() {
+        // 任務沒有設定時區、系統時區為美東：當地 09:30 固定，UTC 時間點隨夏令時間改變
+        ZoneId zone = LocalScheduleCalculator.resolveZone(null, Global.Timezones.AMERICA_NEW_YORK);
+        ZonedDateTime now = LocalDateTime.parse("2026-03-06T00:00").atZone(NEW_YORK);
+        assertEquals(List.of(Instant.parse("2026-03-07T14:30:00Z"), Instant.parse("2026-03-08T13:30:00Z")),
+                LocalScheduleCalculator.preview(Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
+                        LocalDateTime.parse("2026-03-07T09:30"), zone, 2, now));
     }
 
     @Test
     void regionTimezoneFollowsDaylightSaving() {
         // 2026-03-08 美東 02:00 跳到 03:00：當天 02:30 不存在而順延到 03:30，隔天回到 02:30
-        ZonedDateTime now = LocalDateTime.parse("2026-03-06T00:00").atZone(ZoneId.of("America/New_York"));
+        ZonedDateTime now = LocalDateTime.parse("2026-03-06T00:00").atZone(NEW_YORK);
+        List<LocalDateTime> localTimes = LocalScheduleCalculator.preview(Global.ScheduleType.INTERVAL, 1L,
+                Global.TimeUnit.DAY, LocalDateTime.parse("2026-03-06T02:30"), NEW_YORK, 4, now).stream()
+                .map(instant -> LocalDateTime.ofInstant(instant, NEW_YORK))
+                .toList();
         assertEquals(List.of(LocalDateTime.parse("2026-03-06T02:30"), LocalDateTime.parse("2026-03-07T02:30"),
-                LocalDateTime.parse("2026-03-08T03:30"), LocalDateTime.parse("2026-03-09T02:30")),
-                LocalScheduleCalculator.preview(Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY,
-                        LocalDateTime.parse("2026-03-06T02:30"), Global.Timezones.AMERICA_NEW_YORK, 4, now));
+                LocalDateTime.parse("2026-03-08T03:30"), LocalDateTime.parse("2026-03-09T02:30")), localTimes);
         // 當地時間固定 09:30，實際時刻隨夏令時間改變：冬令為台灣 22:30，夏令為台灣 21:30
-        ZoneId newYork = LocalScheduleCalculator.resolveZone(Global.Timezones.AMERICA_NEW_YORK);
+        ZoneId newYork = LocalScheduleCalculator.resolveZone(Global.Timezones.AMERICA_NEW_YORK, Global.Timezones.UTC);
         assertEquals(at("2026-12-09T22:30").toInstant(),
                 LocalDateTime.parse("2026-12-09T09:30").atZone(newYork).toInstant());
         assertEquals(at("2026-07-09T21:30").toInstant(),
@@ -167,11 +191,12 @@ class LocalScheduleCalculatorTest {
     void timeZoneShiftsActualInstant() {
         ZonedDateTime now = at("2026-12-01T10:00");
         LocalDateTime start = LocalDateTime.parse("2026-11-01T18:30");
-        // 同樣是當地 18:30：GMT+08:00 為台灣 18:30，GMT+00:00 為台灣隔天 02:30
-        assertEquals(Optional.of(LocalDateTime.parse("2026-12-01T18:30")), LocalScheduleCalculator.nextRunTime(
-                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, Global.Timezones.GMT_P08, true, now));
-        assertEquals(Optional.of(LocalDateTime.parse("2026-12-01T18:30")), LocalScheduleCalculator.nextRunTime(
-                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, Global.Timezones.GMT_P00, true, now));
+        // 同樣是當地 18:30：GMT+08:00 為台灣 18:30，GMT+00:00 為台灣 2026-12-02 02:30
+        assertEquals(Optional.of(at("2026-12-01T18:30").toInstant()), LocalScheduleCalculator.nextRunTime(
+                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, GMT_P08, true, now));
+        assertEquals(Optional.of(at("2026-12-02T02:30").toInstant()), LocalScheduleCalculator.nextRunTime(
+                Global.ScheduleType.INTERVAL, 1L, Global.TimeUnit.DAY, start, Global.Timezones.GMT_P00.toZoneId(),
+                true, now));
         LocalIntervalTrigger utcTrigger = new LocalIntervalTrigger(
                 start.atZone(Global.Timezones.GMT_P00.toZoneId()), 1, ChronoUnit.DAYS);
         SimpleTriggerContext context = new SimpleTriggerContext(Clock.fixed(now.toInstant(), TAIPEI));

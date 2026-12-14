@@ -4,12 +4,11 @@ import com.lsb.listProjectBackend.domain.common.NotificationTO;
 import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.stream.EventStreamService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @RestController
@@ -36,8 +35,7 @@ public class NotificationController {
 
     /** before 為前端畫面上最新一筆的 updatedTime，避免把使用者還沒看到的通知標成已讀。 */
     @PostMapping("/read-all")
-    public void readAll(@RequestParam(value = "before", required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime before) {
+    public void readAll(@RequestParam(value = "before", required = false) Instant before) {
         notificationService.readAll(before);
     }
 

@@ -43,13 +43,21 @@ public class DatabaseStartupInitializer implements ApplicationListener<Applicati
     }
 
     private void ensureDefaultSettingExists() {
-        if (settingRepository.findById(Global.CURRENT_DYNAMIC_DB_SETTING_NAME).isEmpty()) {
-            Setting setting = new Setting();
-            setting.setName(Global.CURRENT_DYNAMIC_DB_SETTING_NAME);
-            setting.setValue(Global.DEFAULT_DYNAMIC_DB_KEY);
-            setting.setEnabled(true);
-            settingRepository.save(setting);
+        ensureSettingExists(Global.CURRENT_DYNAMIC_DB_SETTING_NAME, Global.DEFAULT_DYNAMIC_DB_KEY, null);
+        ensureSettingExists(Global.SYSTEM_TIME_ZONE_SETTING_NAME, Global.DEFAULT_SYSTEM_TIME_ZONE.name(),
+                "系統時區：排程未設定時區時使用，也是前端顯示時間的時區");
+    }
+
+    private void ensureSettingExists(String name, String value, String description) {
+        if (settingRepository.findById(name).isPresent()) {
+            return;
         }
+        Setting setting = new Setting();
+        setting.setName(name);
+        setting.setValue(value);
+        setting.setDescription(description);
+        setting.setEnabled(true);
+        settingRepository.save(setting);
     }
 
     private void ensureDefaultDatabaseConfigExists() {

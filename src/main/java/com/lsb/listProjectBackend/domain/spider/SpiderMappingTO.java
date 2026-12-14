@@ -1,6 +1,6 @@
 package com.lsb.listProjectBackend.domain.spider;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-public record SpiderMappingTO(String spiderId, Integer executionOrder, String spiderItemId, LocalDateTime updatedTime) {
+public record SpiderMappingTO(String spiderId, Integer executionOrder, String spiderItemId, Instant updatedTime) {
 }

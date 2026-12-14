@@ -126,7 +126,8 @@ public class SpiderJobServiceImpl implements SpiderJobService, DisposableBean {
         List<SpiderJob> pendingJobs = requests.stream().map(request -> {
             SpiderJob job = spiderJobMapper.toEntity(new SpiderJobTO(UUID.randomUUID().toString(),
                     request.jobType(), request.description(), request.lockKeys(), databaseKey, request.params(),
-                    Global.SpiderJobStatus.QUEUED, null, now, null, null));
+                    Global.SpiderJobStatus.QUEUED, null, null, null, null));
+            job.setCreateTime(now);
             job.setInstanceKey(instanceKey);
             job.setHeartbeatTime(now);
             return job;

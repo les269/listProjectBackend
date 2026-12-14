@@ -1,6 +1,6 @@
 package com.lsb.listProjectBackend.domain.spider;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -15,5 +15,5 @@ import java.util.Map;
  *                        每次都會更新（新群組、上次失敗、沒有間隔）或已不會再更新（超過截止時間）時為 null
  */
 public record SpiderPaginationParamPreviewTO(Map<String, Object> params, String groupId, String startUrl,
-        LocalDateTime lastSuccessTime, boolean willUpdate, LocalDateTime nextUpdateTime) {
+        Instant lastSuccessTime, boolean willUpdate, Instant nextUpdateTime) {
 }

@@ -5,7 +5,11 @@ import com.lsb.listProjectBackend.mapper.connection.ApiRequestConfigMapper;
 import com.lsb.listProjectBackend.utils.Global;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,7 +22,7 @@ class ApiRequestConfigContractTest {
         String source = """
                 {
                   "apiId": "example", "description": "Example API",
-                  "createdTime": "2026-11-09T10:00:00", "updatedTime": "2026-11-10T12:30:00",
+                  "createdTime": "2026-11-09T10:00:00Z", "updatedTime": "2026-11-10T12:30:00Z",
                   "config": {
                     "httpMethod": "post", "endpointUrl": "https://example.com",
                     "requestBody": "", "bodyType": "form-data",
@@ -42,19 +46,30 @@ class ApiRequestConfigContractTest {
         assertEquals("hello", result.config().getBodyFormFields().getFirst().getValue());
     }
 
+    /** 時間點一律是 UTC：JSON 帶 Z，entity 存 UTC 的 LocalDateTime。 */
     @Test
     void preservesTimestampsThroughJsonAndEntityMapping() {
         var input = json.readValue("""
                 {"apiId":"a","description":"","config":{},
-                 "createdTime":"2026-11-09T10:00:00","updatedTime":"2026-11-10T12:30:00"}
+                 "createdTime":"2026-11-09T18:00:00+08:00","updatedTime":"2026-11-10T12:30:00Z"}
                 """, ApiRequestConfigTO.class);
-        var result = mapper.toDomain(mapper.toEntity(input));
-        assertEquals(java.time.LocalDateTime.of(2026, 11, 9, 10, 0), result.createdTime());
-        assertEquals(java.time.LocalDateTime.of(2026, 11, 10, 12, 30), result.updatedTime());
+        var entity = mapper.toEntity(input);
+        assertEquals(LocalDateTime.of(2026, 11, 9, 10, 0), entity.getCreatedTime());
+        assertEquals(LocalDateTime.of(2026, 11, 10, 12, 30), entity.getUpdatedTime());
+        var result = mapper.toDomain(entity);
+        assertEquals(Instant.parse("2026-11-09T10:00:00Z"), result.createdTime());
+        assertEquals(Instant.parse("2026-11-10T12:30:00Z"), result.updatedTime());
         var encoded = json.readTree(json.writeValueAsString(result));
-        assertEquals("2026-11-09T10:00:00", encoded.get("createdTime").asText());
-        assertEquals("2026-11-10T12:30:00", encoded.get("updatedTime").asText());
+        assertEquals("2026-11-09T10:00:00Z", encoded.get("createdTime").asText());
+        assertEquals("2026-11-10T12:30:00Z", encoded.get("updatedTime").asText());
         assertFalse(encoded.has("date"));
+    }
+
+    @Test
+    void rejectsTimestampsWithoutOffset() {
+        assertThrows(JacksonException.class, () -> json.readValue("""
+                {"apiId":"a","description":"","config":{},"createdTime":"2026-11-09T10:00:00"}
+                """, ApiRequestConfigTO.class));
     }
 
     @Test

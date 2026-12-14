@@ -3,7 +3,7 @@ package com.lsb.listProjectBackend.service.common;
 import com.lsb.listProjectBackend.domain.common.NotificationCreateTO;
 import com.lsb.listProjectBackend.domain.common.NotificationTO;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 public interface NotificationService {
@@ -24,5 +24,5 @@ public interface NotificationService {
     void read(List<String> notificationIds);
 
     /** 將 updated_time 不晚於 before 的未讀通知標為已讀；before 為 null 時使用目前時間。 */
-    void readAll(LocalDateTime before);
+    void readAll(Instant before);
 }

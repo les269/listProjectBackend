@@ -65,15 +65,18 @@ public class LocalScheduledTaskManager implements DisposableBean {
         return enabled;
     }
 
-    /** 依最新設定重新註冊，到時間執行 job；停用或 NONE 的任務只會被取消。排程關閉時一律不註冊。 */
-    public synchronized void reschedule(LocalScheduledTaskTO task, Runnable job) {
+    /**
+     * 依最新設定重新註冊，到時間執行 job；停用或 NONE 的任務只會被取消。排程關閉時一律不註冊。
+     *
+     * @param zone 任務實際使用的時區，見 {@link LocalScheduleCalculator#resolveZone}
+     */
+    public synchronized void reschedule(LocalScheduledTaskTO task, ZoneId zone, Runnable job) {
         cancel(task.taskId());
         if (!enabled || Boolean.FALSE.equals(task.enabled()) || task.scheduleType() == null
                 || task.scheduleType() == Global.ScheduleType.NONE || task.startTime() == null) {
             return;
         }
         try {
-            ZoneId zone = LocalScheduleCalculator.resolveZone(task.timeZone());
             ScheduledFuture<?> future = switch (task.scheduleType()) {
                 case ONCE -> taskScheduler.schedule(job, task.startTime().atZone(zone).toInstant());
                 case INTERVAL -> taskScheduler.schedule(job, new LocalIntervalTrigger(

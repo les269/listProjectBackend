@@ -10,7 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,8 +30,8 @@ class ConsoleLogServiceImplTest {
     @Test
     void getRecentReturnsOnlyEntriesAfterSeqInOrder() {
         long before = ConsoleLogBuffer.getLastSeq();
-        ConsoleLogBuffer.add(LocalDateTime.now(), "INFO", "test", "main", "first", null);
-        ConsoleLogBuffer.add(LocalDateTime.now(), "ERROR", "test", "main", "second", "trace");
+        ConsoleLogBuffer.add(Instant.now(), "INFO", "test", "main", "first", null);
+        ConsoleLogBuffer.add(Instant.now(), "ERROR", "test", "main", "second", "trace");
 
         List<ConsoleLogTO> recent = consoleLogService.getRecent(before);
 
@@ -44,7 +44,7 @@ class ConsoleLogServiceImplTest {
     @Test
     void bufferKeepsOnlyLatestCapacityEntries() {
         for (int i = 0; i < ConsoleLogBuffer.CAPACITY + 10; i++) {
-            ConsoleLogBuffer.add(LocalDateTime.now(), "INFO", "test", "main", "line " + i, null);
+            ConsoleLogBuffer.add(Instant.now(), "INFO", "test", "main", "line " + i, null);
         }
 
         List<ConsoleLogTO> all = consoleLogService.getRecent(null);
@@ -61,7 +61,7 @@ class ConsoleLogServiceImplTest {
         when(consoleLogStreamService.hasSubscribers()).thenReturn(true);
         consoleLogService.pushPending();
         clearInvocations(consoleLogStreamService);
-        ConsoleLogBuffer.add(LocalDateTime.now(), "WARN", "test", "main", "pushed", null);
+        ConsoleLogBuffer.add(Instant.now(), "WARN", "test", "main", "pushed", null);
 
         consoleLogService.pushPending();
         consoleLogService.pushPending();
@@ -75,7 +75,7 @@ class ConsoleLogServiceImplTest {
     void pushPendingSkipsWhenNoSubscriberAndDoesNotReplayLater() {
         consoleLogService.shutdown();
         when(consoleLogStreamService.hasSubscribers()).thenReturn(false);
-        ConsoleLogBuffer.add(LocalDateTime.now(), "INFO", "test", "main", "unseen", null);
+        ConsoleLogBuffer.add(Instant.now(), "INFO", "test", "main", "unseen", null);
         consoleLogService.pushPending();
 
         when(consoleLogStreamService.hasSubscribers()).thenReturn(true);

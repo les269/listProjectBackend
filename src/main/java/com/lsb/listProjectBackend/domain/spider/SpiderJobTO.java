@@ -2,7 +2,7 @@ package com.lsb.listProjectBackend.domain.spider;
 
 import com.lsb.listProjectBackend.utils.Global;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -18,7 +18,7 @@ public record SpiderJobTO(
         Map<String, Object> params,
         Global.SpiderJobStatus status,
         String message,
-        LocalDateTime createTime,
-        LocalDateTime startTime,
-        LocalDateTime endTime) {
+        Instant createTime,
+        Instant startTime,
+        Instant endTime) {
 }

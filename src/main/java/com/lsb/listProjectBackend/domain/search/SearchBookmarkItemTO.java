@@ -1,7 +1,7 @@
 package com.lsb.listProjectBackend.domain.search;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-public record SearchBookmarkItemTO(String id, String value, Integer seq, LocalDateTime createdTime,
-        LocalDateTime updatedTime) {
+public record SearchBookmarkItemTO(String id, String value, Integer seq, Instant createdTime,
+        Instant updatedTime) {
 }

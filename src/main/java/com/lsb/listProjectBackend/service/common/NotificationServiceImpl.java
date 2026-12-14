@@ -13,7 +13,9 @@ import com.lsb.listProjectBackend.utils.Utils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -57,8 +59,8 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     @UseDynamicTx
-    public void readAll(LocalDateTime before) {
-        LocalDateTime limit = before == null ? LocalDateTime.now() : before;
+    public void readAll(Instant before) {
+        LocalDateTime limit = before == null ? LocalDateTime.now() : LocalDateTime.ofInstant(before, ZoneOffset.UTC);
         List<String> ids = notificationRepository.findUnread().stream()
                 .filter(notification -> !notification.getUpdatedTime().isAfter(limit))
                 .map(Notification::getNotificationId)
