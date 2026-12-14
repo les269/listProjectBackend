@@ -7,6 +7,8 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
@@ -217,6 +219,44 @@ public class Utils {
         if (file.exists() && !path.startsWith("\\\\")) {
             FileUtils.getInstance().moveToTrash(file);
         }
+    }
+
+    /** 系統自動產生的檔案（小寫），資料夾裡只剩這些時視為空資料夾。 */
+    private static final Set<String> SYSTEM_FILE_NAMES = Set.of("thumbs.db", "desktop.ini", ".ds_store");
+
+    /**
+     * 判斷資料夾是否為空；只含系統自動產生的檔案（Thumbs.db、desktop.ini、.DS_Store）也視為空。
+     * 逐項讀取，遇到第一個非系統檔就停止，不會列出整個資料夾。
+     * 無法讀取的資料夾視為非空，避免誤刪。
+     */
+    public static boolean isEmptyFolder(File folder) {
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder.toPath())) {
+            for (Path entry : entries) {
+                // 先比名稱，不是系統檔名就直接判定非空，不用再讀檔案屬性
+                if (!SYSTEM_FILE_NAMES.contains(entry.getFileName().toString().toLowerCase())
+                        || Files.isDirectory(entry)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** 找出目錄第一層的空資料夾（見 {@link #isEmptyFolder}），不往下層找。 */
+    public static List<File> findEmptySubfolders(File path) {
+        File[] folders = path.listFiles(File::isDirectory);
+        if (folders == null) {
+            return List.of();
+        }
+        List<File> emptyFolders = new ArrayList<>();
+        for (File folder : folders) {
+            if (isEmptyFolder(folder)) {
+                emptyFolders.add(folder);
+            }
+        }
+        return emptyFolders;
     }
 
     /**

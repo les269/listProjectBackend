@@ -497,6 +497,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 - `POST /api/api-config/singalCallApi` 保留現有拼字；本文為 `{"apiId":"example","json":{"id":"123"}}`。`json` 提供儲存設定的模板代入資料；詳見 [API request 設定](api-request-config.md)。
 - `POST /api/api-config/delete` 仍以 JSON Body 傳入設定物件；並非 DELETE 或 Query 參數。
 - `GET /api/dataset/refresh`、`GET /api/group-dataset/refresh`與 `GET /api/disk/refresh` 具有更新行為；請依實際用途呼叫。
+- Dataset 刷新開啟歸檔（`filing`）時，歸檔完成後會把來源目錄第一層的空資料夾（不論名稱）移到垃圾桶；只含 `Thumbs.db`、`desktop.ini`、`.DS_Store` 也算空。不檢查更深層的資料夾；`\\` 開頭的網路路徑沒有垃圾桶，略過不處理；移動失敗只記錄警告，不影響刷新。
 - `system_time_zone` 只接受 `Global.Timezones` 的名稱（例如 `ASIA_TAIPEI`），其他值經 `/api/setting/update`（`/update/all`）寫入時回傳 400 `SYSTEM_TIME_ZONE_INVALID`。值改變時，沒有設定時區的排程任務會重新排程。
 - 有爬蟲背景任務進行中時，`POST /api/setting/changeDatabase`、改變 `current_dynamic_database` 值的 `/api/setting/update`（`/update/all`）與 `POST /api/sys/refresh-dynamic-datasource` 回傳 409。
 - 檔案移動、開啟目錄與瀏覽器視窗操作發生在後端電腦。`/api/file/delete` 嘗試移至垃圾桶；非本地 UNC 路徑會被拒絕。

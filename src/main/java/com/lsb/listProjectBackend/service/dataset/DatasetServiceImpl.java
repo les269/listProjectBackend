@@ -32,11 +32,13 @@ import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionCondition;
 import com.lsb.listProjectBackend.utils.ConditionUtils;
 import com.lsb.listProjectBackend.utils.Global;
 import com.lsb.listProjectBackend.utils.Utils;
+import com.sun.jna.platform.FileUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -311,6 +313,27 @@ public class DatasetServiceImpl implements DatasetService {
                 new File(path + "\\" + matcher.group()).mkdir();
                 file.renameTo(new File(path + "\\" + matcher.group() + "\\" + file.getName()));
             }
+        }
+        trashEmptyFilingFolders(path);
+    }
+
+    /**
+     * 將歸檔目錄第一層的空資料夾移到垃圾桶。網路路徑沒有垃圾桶（會直接刪除），因此略過；
+     * 移動失敗只記錄警告，不影響刷新。
+     */
+    private void trashEmptyFilingFolders(File path) {
+        if (path.getPath().startsWith("\\\\")) {
+            return;
+        }
+        List<File> emptyFolders = Utils.findEmptySubfolders(path);
+        if (emptyFolders.isEmpty()) {
+            return;
+        }
+        try {
+            FileUtils.getInstance().moveToTrash(emptyFolders.toArray(File[]::new));
+            log.info("已將 {} 個空歸檔資料夾移到垃圾桶: {}", emptyFolders.size(), emptyFolders);
+        } catch (IOException e) {
+            log.warn("空歸檔資料夾移到垃圾桶失敗: {}", emptyFolders, e);
         }
     }
 
