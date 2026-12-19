@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.web.multipart.MultipartFile;
 
+import com.lsb.listProjectBackend.domain.spider.SpiderBatchResultTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderItemTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderReqTO;
@@ -12,9 +13,10 @@ public interface SpiderService {
 
     /**
      * Loads configuration once before executing requests in order without database access in the loop.
-     * 遇到驗證頁時寫入通知並停止，回傳已完成的結果，筆數會少於 requests。
+     * 任何一筆失敗就停止並回傳已完成的結果與原因；遇到驗證頁時另外寫入通知。
+     * 查無資料（404 / 410、網址組不出來）不算失敗，標記後繼續下一筆。
      */
-    List<String> executeBatch(String spiderId, List<SpiderReqTO> requests) throws Exception;
+    SpiderBatchResultTO executeBatch(String spiderId, List<SpiderReqTO> requests) throws Exception;
 
     List<SpiderPaginationDataTO> executePagination(String spiderPaginationId) throws Exception;
 

@@ -54,15 +54,15 @@ public class SpiderJobLaunchServiceImpl implements SpiderJobLaunchService {
     }
 
     @Override
-    public SpiderJobTO launchDatasetRefresh(String datasetName) {
+    public SpiderJobTO launchDatasetRefresh(String datasetName, boolean force) {
         if (Utils.isBlank(datasetName) || !datasetService.existDataset(datasetName)) {
             throw new LsbException(ErrorCode.DATASET_NOT_FOUND, "datasetName", datasetName);
         }
-        return launchDatasetListRefresh(List.of(datasetName)).getFirst();
+        return launchDatasetListRefresh(List.of(datasetName), force).getFirst();
     }
 
     @Override
-    public List<SpiderJobTO> launchDatasetListRefresh(List<String> datasetNames) {
+    public List<SpiderJobTO> launchDatasetListRefresh(List<String> datasetNames, boolean force) {
         if (Utils.isEmpty(datasetNames)) {
             return List.of();
         }
@@ -70,7 +70,7 @@ public class SpiderJobLaunchServiceImpl implements SpiderJobLaunchService {
         Map<String, String> spiderPaginationIdByName = spiderPaginationIdByDatasetName(datasetNames);
         List<SpiderJobRequest> requests = new ArrayList<>();
         for (String datasetName : datasetNames) {
-            requests.add(datasetRefreshRequest(datasetName, spiderPaginationIdByName.get(datasetName)));
+            requests.add(datasetRefreshRequest(datasetName, spiderPaginationIdByName.get(datasetName), force));
         }
         return spiderJobService.submit(requests);
     }
@@ -89,42 +89,45 @@ public class SpiderJobLaunchServiceImpl implements SpiderJobLaunchService {
     }
 
     /** spiderPaginationId 不為 null 時一併佔用分頁爬蟲的鎖。 */
-    private SpiderJobRequest datasetRefreshRequest(String datasetName, String spiderPaginationId) {
+    private SpiderJobRequest datasetRefreshRequest(String datasetName, String spiderPaginationId, boolean force) {
         List<String> lockKeys = new ArrayList<>();
         lockKeys.add(Global.SPIDER_JOB_LOCK_DATASET + datasetName);
         if (spiderPaginationId != null) {
             lockKeys.add(Global.SPIDER_JOB_LOCK_PAGINATION + spiderPaginationId);
         }
-        SpiderJobTask task = () -> {
-            datasetService.refreshData(datasetName);
-            return "已刷新";
-        };
-        return new SpiderJobRequest(Global.SpiderJobType.DATASET, "刷新資料集 " + datasetName, lockKeys,
-                Map.of("datasetName", datasetName), task);
+        return new SpiderJobRequest(Global.SpiderJobType.DATASET,
+                (force ? "強制刷新" : "刷新") + "資料集 " + datasetName, lockKeys,
+                Map.of("datasetName", datasetName, "force", force),
+                () -> datasetService.refreshData(datasetName, force));
     }
 
     @Override
-    public SpiderJobTO launchDatasetGroupRefresh(String groupName) {
+    public SpiderJobTO launchDatasetGroupRefresh(String groupName, boolean force) {
         List<String> lockKeys = groupLockKeys(groupName);
+        SpiderJobTask task = force
+                ? () -> datasetService.forceRefreshDataByGroup(groupName)
+                : () -> refreshAllTypeDatasets(groupName);
         return spiderJobService.submit(List.of(new SpiderJobRequest(Global.SpiderJobType.DATASET_GROUP,
-                "刷新群組資料集 " + groupName, lockKeys, Map.of("groupName", groupName),
-                () -> {
-                    List<String> refreshedNames = datasetService.refreshDataByGroup(groupName);
-                    return "已刷新 " + refreshedNames.size() + " 個資料集"
-                            + (refreshedNames.isEmpty() ? "" : "：" + String.join("、", refreshedNames));
-                })))
+                (force ? "強制刷新" : "刷新") + "群組資料集 " + groupName, lockKeys,
+                Map.of("groupName", groupName, "force", force), task)))
                 .getFirst();
     }
 
+    private String refreshAllTypeDatasets(String groupName) throws Exception {
+        List<String> refreshedNames = datasetService.refreshDataByGroup(groupName);
+        return "已刷新 " + refreshedNames.size() + " 個資料集"
+                + (refreshedNames.isEmpty() ? "" : "：" + String.join("、", refreshedNames));
+    }
+
     @Override
-    public SpiderJobTO launchGroupDatasetRefresh(String groupName) {
+    public SpiderJobTO launchGroupDatasetRefresh(String groupName, boolean force) {
         List<String> lockKeys = groupLockKeys(groupName);
         return spiderJobService.submit(List.of(new SpiderJobRequest(Global.SpiderJobType.GROUP_DATASET,
-                "刷新群組 " + groupName, lockKeys, Map.of("groupName", groupName),
-                () -> {
-                    groupDatasetService.refreshGroupDataset(groupName);
-                    return "已刷新群組資料";
-                })))
+                (force ? "強制刷新" : "刷新") + "群組 " + groupName, lockKeys,
+                Map.of("groupName", groupName, "force", force),
+                () -> force
+                        ? groupDatasetService.syncApiGroupDataset(groupName)
+                        : groupDatasetService.refreshApiGroupDataset(groupName))))
                 .getFirst();
     }
 

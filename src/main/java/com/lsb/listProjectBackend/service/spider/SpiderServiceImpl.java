@@ -5,6 +5,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.lsb.listProjectBackend.aop.UseDynamic;
 import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
+import com.lsb.listProjectBackend.domain.spider.SpiderBatchResultTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderConfigTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderItemTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderPaginationDataTO;
@@ -27,12 +28,17 @@ import com.lsb.listProjectBackend.utils.Global.SpiderUrlType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import org.jsoup.HttpStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
-import java.util.Map;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @UseDynamic
 @Slf4j
@@ -49,9 +55,9 @@ public class SpiderServiceImpl implements SpiderService {
     private final NotificationService notificationService;
 
     @Override
-    public List<String> executeBatch(String spiderId, List<SpiderReqTO> requests) throws Exception {
+    public SpiderBatchResultTO executeBatch(String spiderId, List<SpiderReqTO> requests) throws Exception {
         if (requests.isEmpty()) {
-            return List.of();
+            return new SpiderBatchResultTO(List.of(), Set.of(), null);
         }
         SpiderConfigTO config = spiderConfigService.getById(spiderId);
         if (config == null) {
@@ -63,33 +69,43 @@ public class SpiderServiceImpl implements SpiderService {
             throw new LsbException(ErrorCode.SPIDER_PRIME_KEY_NOT_SUPPORTED, "spiderId", spiderId);
         }
         List<SpiderItemTO> items = spiderItemService.getBySpiderId(spiderId);
-        var itemIds = items.stream().map(SpiderItemTO::spiderItemId).distinct().toList();
-        var cookies = cookieListService.getMapByRefIdsAndType(itemIds, Global.CookieListMapType.SPIDER);
-        var headers = headersService.getMapByRefIdsAndType(itemIds, Global.HeadersMapType.SPIDER);
-        var replaceValueMaps = loadReplaceValueMaps(items, cookies, headers);
-        var hostCredentials = hostCredentialService.getAllMap();
-        var results = new ArrayList<String>();
+        SpiderRunContext context = loadRunContext(items, config.requestIntervalMs());
+        List<String> results = new ArrayList<>();
+        Set<Integer> noDataIndexes = new HashSet<>();
+        String stopReason = null;
         try {
             for (SpiderReqTO request : requests) {
+                int requestIndex = results.size();
+                StepFailureHandler failureHandler = (item, url, failure) -> {
+                    if (!isNoDataFailure(url, failure)) {
+                        throw failure;
+                    }
+                    logStepFailure(item, url, failure);
+                    noDataIndexes.add(requestIndex);
+                };
                 if (!results.isEmpty()) {
                     spiderExecutionService.waitForRequestInterval(config.requestIntervalMs());
                 }
                 // 有 URL 就用 URL 執行，否則使用主鍵
                 if (Utils.isNotBlank(request.url())) {
-                    results.add(runSpiderItemByUrl(items, request.url(), config.requestIntervalMs(),
-                            cookies, headers, replaceValueMaps, hostCredentials));
+                    results.add(runSpiderItemByUrl(context, request.url(), failureHandler));
                 } else {
-                    results.add(runSpiderItemByPrimeKeyList(items, request.primeKeyList(),
-                            config.requestIntervalMs(), cookies, headers, replaceValueMaps, hostCredentials));
+                    results.add(runSpiderItemByPrimeKeyList(context, request.primeKeyList(), failureHandler));
                 }
             }
         } catch (ChallengeRequiredException e) {
-            // 停止後續請求，回傳已完成的結果，由呼叫端保存，下次從中斷處繼續
+            // 停止後續請求，回傳已完成的結果，由呼叫端保存
             log.warn("Batch stopped by challenge page after {} of {} requests. host={}", results.size(),
                     requests.size(), e.getHost());
             notifyChallenge(e);
+            stopReason = e.getMessage();
+        } catch (IOException | RuntimeException e) {
+            log.warn("Batch stopped by failure after {} of {} requests", results.size(), requests.size(), e);
+            stopReason = Utils.isBlank(e.getMessage()) ? e.getClass().getSimpleName() : e.getMessage();
         }
-        return results;
+        // 失敗的那一筆可能先有步驟查無資料，只保留已完成的索引
+        noDataIndexes.remove(results.size());
+        return new SpiderBatchResultTO(results, noDataIndexes, stopReason);
     }
 
     @Override
@@ -121,8 +137,13 @@ public class SpiderServiceImpl implements SpiderService {
             throw new LsbException(ErrorCode.SPIDER_NOT_FOUND, "spiderId", spiderId);
         }
         List<SpiderItemTO> itemList = spiderItemService.getBySpiderId(spiderId);
-
-        return runSpiderItemByUrl(itemList, url, config.requestIntervalMs());
+        SpiderRunContext context = loadRunContext(itemList, config.requestIntervalMs());
+        try {
+            return runSpiderItemByUrl(context, url, this::logStepFailure);
+        } catch (ChallengeRequiredException e) {
+            notifyChallenge(e);
+            throw e;
+        }
     }
 
     @Override
@@ -135,8 +156,13 @@ public class SpiderServiceImpl implements SpiderService {
             throw new LsbException(ErrorCode.SPIDER_PRIME_KEY_NOT_SUPPORTED, "spiderId", spiderId);
         }
         List<SpiderItemTO> itemList = spiderItemService.getBySpiderId(spiderId);
-
-        return runSpiderItemByPrimeKeyList(itemList, primeKeyList, config.requestIntervalMs());
+        SpiderRunContext context = loadRunContext(itemList, config.requestIntervalMs());
+        try {
+            return runSpiderItemByPrimeKeyList(context, primeKeyList, this::logStepFailure);
+        } catch (ChallengeRequiredException e) {
+            notifyChallenge(e);
+            throw e;
+        }
     }
 
     @Override
@@ -186,29 +212,28 @@ public class SpiderServiceImpl implements SpiderService {
         return previewExtraction(setting);
     }
 
-    private String runSpiderItemByUrl(List<SpiderItemTO> itemList, String url, Long requestIntervalMs)
-            throws Exception {
-        var itemIds = itemList.stream().map(SpiderItemTO::spiderItemId).distinct().toList();
-        var cookieMap = cookieListService.getMapByRefIdsAndType(itemIds,
-                Global.CookieListMapType.SPIDER);
-        var headersMap = headersService.getMapByRefIdsAndType(itemIds, Global.HeadersMapType.SPIDER);
-        try {
-            return runSpiderItemByUrl(itemList, url, requestIntervalMs, cookieMap, headersMap,
-                    loadReplaceValueMaps(itemList, cookieMap, headersMap), hostCredentialService.getAllMap());
-        } catch (ChallengeRequiredException e) {
-            notifyChallenge(e);
-            throw e;
-        }
+    /** 同一次執行共用、不會變動的設定，在送出請求前一次查好。 */
+    private record SpiderRunContext(List<SpiderItemTO> itemList, Long requestIntervalMs,
+            Map<String, CookieListTO> cookieMap, Map<String, HeadersTO> headersMap,
+            Map<String, Map<String, Object>> replaceValueMaps, Map<String, HostCredentialTO> hostCredentials) {
     }
 
-    private String runSpiderItemByUrl(List<SpiderItemTO> itemList, String url, Long requestIntervalMs,
-            Map<String, CookieListTO> cookieMap, Map<String, HeadersTO> headersMap,
-            Map<String, Map<String, Object>> replaceValueMaps, Map<String, HostCredentialTO> hostCredentials)
+    private SpiderRunContext loadRunContext(List<SpiderItemTO> itemList, Long requestIntervalMs) {
+        var itemIds = itemList.stream().map(SpiderItemTO::spiderItemId).distinct().toList();
+        var cookieMap = cookieListService.getMapByRefIdsAndType(itemIds, Global.CookieListMapType.SPIDER);
+        var headersMap = headersService.getMapByRefIdsAndType(itemIds, Global.HeadersMapType.SPIDER);
+        var replaceValueMaps = loadReplaceValueMaps(itemList, cookieMap, headersMap);
+        var hostCredentials = hostCredentialService.getAllMap();
+        return new SpiderRunContext(itemList, requestIntervalMs, cookieMap, headersMap, replaceValueMaps,
+                hostCredentials);
+    }
+
+    private String runSpiderItemByUrl(SpiderRunContext context, String url, StepFailureHandler failureHandler)
             throws Exception {
         DocumentContext result = JsonPath.parse("{}");
         boolean firstConnection = true;
         boolean hasRequested = false;
-        for (SpiderItemTO item : itemList) {
+        for (SpiderItemTO item : context.itemList()) {
             String currentUrl = "";
             SpiderItemSetting setting = item.itemSetting();
             // 判斷是否為第一次連線且設定為使用URL時要跳過的參數SkipWhenUsingUrl
@@ -225,37 +250,18 @@ public class SpiderServiceImpl implements SpiderService {
             } else {
                 currentUrl = JsonUtils.replaceValueByJsonPath(setting.getUrl(), result.json());
             }
-            executeItemSafely(item, currentUrl, headersMap.get(item.spiderItemId()),
-                    cookieMap.get(item.spiderItemId()), result, hasRequested ? requestIntervalMs : null,
-                    List.of(), replaceValueMaps, hostCredentials);
+            Long waitIntervalMs = hasRequested ? context.requestIntervalMs() : null;
+            executeItem(context, item, currentUrl, result, waitIntervalMs, List.of(), failureHandler);
             hasRequested = hasRequested || Utils.isNotBlank(currentUrl);
         }
         return result.jsonString();
     }
 
-    private String runSpiderItemByPrimeKeyList(List<SpiderItemTO> itemList, List<String> primeKeyList,
-            Long requestIntervalMs)
-            throws Exception {
-        var itemIds = itemList.stream().map(SpiderItemTO::spiderItemId).distinct().toList();
-        var cookieMap = cookieListService.getMapByRefIdsAndType(itemIds,
-                Global.CookieListMapType.SPIDER);
-        var headersMap = headersService.getMapByRefIdsAndType(itemIds, Global.HeadersMapType.SPIDER);
-        try {
-            return runSpiderItemByPrimeKeyList(itemList, primeKeyList, requestIntervalMs, cookieMap, headersMap,
-                    loadReplaceValueMaps(itemList, cookieMap, headersMap), hostCredentialService.getAllMap());
-        } catch (ChallengeRequiredException e) {
-            notifyChallenge(e);
-            throw e;
-        }
-    }
-
-    private String runSpiderItemByPrimeKeyList(List<SpiderItemTO> itemList, List<String> primeKeyList,
-            Long requestIntervalMs, Map<String, CookieListTO> cookieMap, Map<String, HeadersTO> headersMap,
-            Map<String, Map<String, Object>> replaceValueMaps, Map<String, HostCredentialTO> hostCredentials)
-            throws Exception {
+    private String runSpiderItemByPrimeKeyList(SpiderRunContext context, List<String> primeKeyList,
+            StepFailureHandler failureHandler) throws Exception {
         DocumentContext result = JsonPath.parse("{}");
         boolean hasRequested = false;
-        for (SpiderItemTO item : itemList) {
+        for (SpiderItemTO item : context.itemList()) {
             String currentUrl = "";
             SpiderItemSetting setting = item.itemSetting();
             // 判斷是否為第一次連線且設定為使用URL時要跳過的參數SkipWhenUsingUrl
@@ -264,35 +270,58 @@ public class SpiderServiceImpl implements SpiderService {
             } else if (SpiderUrlType.BY_PARAMS.equals(setting.getUrlType())) {
                 currentUrl = JsonUtils.replaceValueByJsonPath(setting.getUrl(), result.json());
             }
-            executeItemSafely(item, currentUrl, headersMap.get(item.spiderItemId()),
-                    cookieMap.get(item.spiderItemId()), result, hasRequested ? requestIntervalMs : null,
-                    primeKeyList, replaceValueMaps, hostCredentials);
+            Long waitIntervalMs = hasRequested ? context.requestIntervalMs() : null;
+            executeItem(context, item, currentUrl, result, waitIntervalMs, primeKeyList, failureHandler);
             hasRequested = hasRequested || Utils.isNotBlank(currentUrl);
         }
         return result.jsonString();
     }
 
-    /**
-     * 單一步驟失敗時保留已擷取的資料，繼續後續步驟與批次中的其他筆資料。
-     * 被驗證頁擋下時直接拋出，中斷整個爬蟲。
-     */
-    private void executeItemSafely(SpiderItemTO item, String url, HeadersTO headers, CookieListTO cookies,
-            DocumentContext result, Long requestIntervalMs, List<String> initialKeys,
-            Map<String, Map<String, Object>> replaceValueMaps, Map<String, HostCredentialTO> hostCredentials)
-            throws InterruptedException {
+    /** 單一步驟失敗時的處理：正常返回代表保留已擷取的資料並繼續後續步驟，拋出則中斷。 */
+    @FunctionalInterface
+    private interface StepFailureHandler {
+        void handle(SpiderItemTO item, String url, Exception failure) throws Exception;
+    }
+
+    /** 執行單一步驟，失敗時交給 failureHandler；被驗證頁擋下或執行緒被中斷時一律直接拋出。 */
+    private void executeItem(SpiderRunContext context, SpiderItemTO item, String url, DocumentContext result,
+            Long requestIntervalMs, List<String> initialKeys, StepFailureHandler failureHandler) throws Exception {
         var setting = item.itemSetting();
+        HeadersTO headers = context.headersMap().get(item.spiderItemId());
+        CookieListTO cookies = context.cookieMap().get(item.spiderItemId());
         try {
             spiderExecutionService.executeRequest(url, setting.getMode(), setting.getExtractionRuleList(),
-                    headers, cookies, result, requestIntervalMs, initialKeys, replaceValueMaps, hostCredentials);
+                    headers, cookies, result, requestIntervalMs, initialKeys, context.replaceValueMaps(),
+                    context.hostCredentials());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw e;
         } catch (ChallengeRequiredException e) {
             throw e;
-        } catch (java.io.IOException | RuntimeException e) {
-            log.warn("Spider item failed; continuing with collected data. itemId={}, url={}",
-                    item.spiderItemId(), url, e);
+        } catch (IOException | RuntimeException e) {
+            failureHandler.handle(item, url, e);
         }
+    }
+
+    private void logStepFailure(SpiderItemTO item, String url, Exception failure) {
+        log.warn("Spider item failed; continuing with collected data. itemId={}, url={}",
+                item.spiderItemId(), url, failure);
+    }
+
+    /**
+     * 這一筆本身查無資料，重試也不會成功：頁面不存在，或前面步驟沒有取得組成網址所需的值。
+     * 批次遇到時不停止，否則每次刷新都會卡在同一筆。
+     */
+    private static boolean isNoDataFailure(String url, Exception failure) {
+        if (failure instanceof HttpStatusException httpFailure) {
+            return httpFailure.getStatusCode() == 404 || httpFailure.getStatusCode() == 410;
+        }
+        if (Utils.isBlank(url)) {
+            return false;
+        }
+        String lowerCaseUrl = url.trim().toLowerCase(Locale.ROOT);
+        boolean absoluteUrl = lowerCaseUrl.startsWith("http://") || lowerCaseUrl.startsWith("https://");
+        return !absoluteUrl || url.contains("{{");
     }
 
     /** 寫入通知；失敗時記錄並附加到原本的例外，不影響爬蟲的中斷流程。 */

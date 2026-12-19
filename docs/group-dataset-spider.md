@@ -104,15 +104,50 @@ SpiderPagination：
   null 時依 groupId 字串排序取第一筆。只屬於其他 groupId 的主鍵會在一般刷新時從資料集移除，
   單筆刷新時也視為不屬於此資料集。
 - `urlKey`：普通 key 或 JSONPath，從分頁資料的 `data` 讀取詳細頁 URL（單元素列表取該元素）。
-  有值時以 URL 執行預設 Spider，並寫入 `__item_url`；空白或取不到時改以主鍵執行。
+  有值時以 URL 執行預設 Spider；空白或取不到時改以主鍵執行。
 - 一般刷新時先執行分頁爬蟲，範圍為 `spiderPaginationGroupIds`（null 為全部參數組），
   再讀取分頁資料、爬詳細頁：
-  - 以 `force = false` 執行，依分頁設定的 `updateControl` 判斷每組是否重抓。
+  - 預設以 `force = false` 執行，依分頁設定的 `updateControl` 判斷每組是否重抓；強制刷新時以 `force = true` 執行。
   - 目前參數組合產生不出的 groupId 略過，不報錯；全部都產生不出時不發出請求，直接讀取已儲存的資料。
   - 分頁爬蟲失敗時整個刷新失敗，不爬詳細頁；已抓到的分頁資料照常保存。
   - 單筆刷新（`quick-refresh`）不執行分頁爬蟲，只讀取已儲存的資料。
 - 舊 `scrapyPagination` 名稱無法自動對應，需重新設定 `spiderPaginationId` 與 `urlKey`。
   規格見 [spec/dataset-pagination-group.md](../spec/dataset-pagination-group.md)。
+
+## 強制刷新與失敗處理
+
+一般刷新只爬群組尚未取得的主鍵。以下 API 加上 `force=true` 可重新取得已有的資料：
+
+| API | `force=true` 的行為 |
+| --- | --- |
+| `GET /api/dataset/refresh`<br>`POST /api/dataset/name-list/refresh` | 分頁爬蟲強制執行，Dataset 來源內的主鍵全部重爬 |
+| `GET /api/dataset/group/refresh` | 彙整群組內所有 Dataset 來源的主鍵，重複的只爬一次（有 URL 的優先），再重建所有 Dataset。不執行分頁爬蟲，使用已儲存的分頁資料 |
+| `GET /api/group-dataset/refresh` | `api` 類型群組：更新資料並刪除 API 已不回傳的資料。其他類型不動作，任務結果為「不是 API 群組，資料由 dataset 刷新時補齊」 |
+
+- 結果合併到既有資料：同名欄位以新結果為準，擷取不到時寫入空值；爬蟲沒有回傳的欄位保留。
+- `all` 類型沒有自己的來源，只重建清單，不爬取。
+- 已存在的圖片不重新下載。
+- 同群組的其他 Dataset 不會因單一 Dataset 強制刷新而重建，需各自刷新。
+- `api` 群組必須每個 API 都成功且有資料才會更新與刪除；有任何一個失敗、停用、沒有資料或設定不存在，
+  任務即失敗，群組資料不變。刪除不分資料來源，以快速刷新或編輯加入、API 沒有回傳的資料也會刪除。
+
+### 爬取失敗（一般與強制刷新相同）
+
+| 情況 | 處理 |
+| --- | --- |
+| 查無資料：HTTP 404 / 410，或前面步驟沒有取得組成網址所需的值 | 繼續下一筆。已有群組資料時保留原資料；沒有時照樣儲存，避免每次刷新都重爬 |
+| 其他錯誤（逾時、其他 HTTP 錯誤、擷取錯誤）與驗證頁 | 停止。儲存已完成的資料，不重建 `dataset_data`、不下載圖片，任務為 `FAILED` |
+
+有未成功的主鍵時寫入一行 WARN log，主鍵為 JSON 陣列：
+
+```text
+刷新資料集 anime-2024 有未成功的主鍵，groupName=anime，查無資料=["a"]，失敗=["b"]，未執行=["c","d"]
+```
+
+只重爬這些主鍵：將 log 的陣列作為 body 呼叫 `POST /api/group-dataset-data/delete-list?groupName=anime`，
+再執行一般刷新。強制刷新中斷後不需要從頭重爬，刪除「失敗」與「未執行」的主鍵即可接續。
+
+限制：爬取結果在全部爬完或停止時才一次寫入，執行途中程序被終止時，這次的結果會全部遺失。
 
 ## 2026-11-25 前端交接核對結果
 
@@ -122,7 +157,7 @@ SpiderPagination：
 | 前端核對事項 | 後端現況與限制 |
 | --- | --- |
 | 群組新欄位 | 已有 `type: "spider"`、`groupDatasetSpiderList`、`spiderId`，並保留 `seq`、`label`、`isDefault`、`visibleJson`、`visibleUrl`。JSON 與持久化序列化往返測試通過；不代表舊資料已遷移。 |
-| 預設來源 | Dataset 刷新選取清單陣列中第一筆 `isDefault: true`，不依 `seq` 排序；沒有預設來源時不爬取。`GroupDatasetServiceImpl.refreshGroupDataset` 本身仍只有 API 分支，須區分群組刷新與 Dataset 刷新入口。 |
+| 預設來源 | Dataset 刷新選取清單陣列中第一筆 `isDefault: true`，不依 `seq` 排序；沒有預設來源時不爬取。`GroupDatasetServiceImpl.refreshApiGroupDataset` 只處理 API 群組；Spider 群組的資料由 Dataset 刷新時補齊，見 [dataset-refresh-flow.md](dataset-refresh-flow.md#不一致-3已處理)。 |
 | 快速刷新 | 已使用 `spiderId`；`quickRefreshType: "params"` 將 `params` 傳給主鍵執行，URL 模式傳 `url`。結果合併既有資料並保護主鍵；後端沒有將 `otherSetting.useSpider` 的舊名稱轉為 ID。 |
 | 舊識別對應 | 未提供自動對照或轉換；需由了解原抽取規則與新 Spider 設定的人員建立對照。無法對應時應先處理設定，避免直接重新儲存造成關聯遺失。 |
 | `INITIAL_KEYS` | 已有執行邏輯，讀取最初的主鍵清單；跨步驟、空 URL、`EXTRACT_OBJECTS` 子欄位均可使用。URL 執行與預覽未提供初始主鍵，取得 `[]`。 |
@@ -133,7 +168,7 @@ SpiderPagination：
 | 刪除防護 | Item／Config 的 delete 直接呼叫 repository，沒有伺服器端綁定檢查。`/api/spider-item/in-use` 實際檢查項目是否存在；查綁定應用 `/api/spider-mapping/in-use-by-spider-item-id`，但先查再刪仍不能防止競態。 |
 | 解除綁定補號 | mapping delete 在三個參數皆符合時刪除指定資料，並於同一筆交易內將該 Spider 的剩餘 `executionOrder` 依原順序從 0 連續補號；找不到指定資料時不變更。`update-list` 仍只 saveAll，沒有重建整份清單的語意。 |
 | `skipWhenUsingUrl` | URL 模式只在首次處理 URL 前判斷並跳過標記項目；首次項目處理後，後續項目不再依此旗標跳過。並非「URL 模式一律跳過」。 |
-| 測試 trace | 現有預覽只回擷取結果，未找到每個步驟的結構化 trace 回應契約。執行失敗會寫後端 log 並繼續，呼叫端可能得到部分結果或 `{}`；前端不可把所有成功回應都當成完整爬取成功。 |
+| 測試 trace | 現有預覽只回擷取結果，未找到每個步驟的結構化 trace 回應契約。執行失敗會寫後端 log 並繼續（`use-url`、`use-prime-key`、快速刷新；批次刷新見[強制刷新與失敗處理](#強制刷新與失敗處理)），呼叫端可能得到部分結果或 `{}`；前端不可把所有成功回應都當成完整爬取成功。 |
 | URL 的 Unix 毫秒 `time` | 已提供 `CALCULATE` 運算式 `#nowMillis()`，寫入 `time` 後可在下一步 URL 使用 `{{$.time}}`。這與資料更新時間 `@UpdateTimestamp` 無關，設定範例見下節。 |
 
 主要程式依據：

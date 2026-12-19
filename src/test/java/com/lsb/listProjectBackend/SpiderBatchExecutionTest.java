@@ -9,11 +9,15 @@ import com.lsb.listProjectBackend.service.common.HostCredentialService;
 import com.lsb.listProjectBackend.service.common.NotificationService;
 import com.lsb.listProjectBackend.service.spider.*;
 import com.lsb.listProjectBackend.utils.Global;
+import org.jsoup.HttpStatusException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -48,7 +52,7 @@ class SpiderBatchExecutionTest {
                 new SpiderReqTO("detail", "https://example.test/one", null),
                 new SpiderReqTO("detail", "https://example.test/two", null)));
 
-        assertEquals(List.of("{}", "{}"), results);
+        assertEquals(List.of("{}", "{}"), results.results());
         var order = inOrder(configs, items, cookies, headers, execution);
         order.verify(configs).getById("detail");
         order.verify(items).getBySpiderId("detail");
@@ -92,7 +96,9 @@ class SpiderBatchExecutionTest {
                 new SpiderReqTO("detail", "{{$.workno}}?locale=zh_TW", null),
                 new SpiderReqTO("detail", "https://example.test/two", null)));
 
-        assertEquals(List.of("{}", "{\"title\":\"success\"}"), results);
+        assertEquals(List.of("{}", "{\"title\":\"success\"}"), results.results());
+        assertEquals(Set.of(0), results.noDataIndexes());
+        assertNull(results.stopReason());
     }
 
     @Test
@@ -112,7 +118,8 @@ class SpiderBatchExecutionTest {
                 new SpiderReqTO("detail", "https://example.test/two", null),
                 new SpiderReqTO("detail", "https://example.test/three", null)));
 
-        assertEquals(List.of("{\"title\":\"first\"}"), results);
+        assertEquals(List.of("{\"title\":\"first\"}"), results.results());
+        assertNotNull(results.stopReason());
         verify(notifications).notify(argThat((NotificationCreateTO event) ->
                 "CHALLENGE_REQUIRED:example.test".equals(event.dedupKey())));
         verify(execution, never()).executeRequest(eq("https://example.test/three"), any(), anyList(),
@@ -129,7 +136,7 @@ class SpiderBatchExecutionTest {
         var results = service.executeBatch("detail",
                 List.of(new SpiderReqTO("detail", "https://example.test/one", null)));
 
-        assertEquals(List.of(), results);
+        assertEquals(List.of(), results.results());
     }
 
     @Test
@@ -167,7 +174,7 @@ class SpiderBatchExecutionTest {
                 new SpiderReqTO(null, "https://example.test/one", null),
                 new SpiderReqTO("other", "https://example.test/two", null)));
 
-        assertEquals(List.of("{}", "{}"), results);
+        assertEquals(List.of("{}", "{}"), results.results());
         verify(configs).getById("detail");
         verify(items).getBySpiderId("detail");
         verify(execution).executeRequest(eq("https://example.test/one"), any(), anyList(), isNull(),
@@ -178,7 +185,43 @@ class SpiderBatchExecutionTest {
 
     @Test
     void emptyBatchDoesNotLoadSettings() throws Exception {
-        assertEquals(List.of(), service.executeBatch("detail", List.of()));
+        assertEquals(List.of(), service.executeBatch("detail", List.of()).results());
         verifyNoInteractions(configs, items, cookies, headers, execution);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {404, 410})
+    void missingPageIsMarkedAndDoesNotStopTheBatch(int status) throws Exception {
+        failFirstRequest(new HttpStatusException("HTTP error", status, "https://example.test/one"));
+
+        var results = executeOneAndTwo();
+
+        assertEquals(List.of("{}", "{}"), results.results());
+        assertEquals(Set.of(0), results.noDataIndexes());
+        assertNull(results.stopReason());
+    }
+
+    @Test
+    void otherHttpErrorStopsTheBatch() throws Exception {
+        failFirstRequest(new HttpStatusException("HTTP error", 500, "https://example.test/one"));
+
+        var results = executeOneAndTwo();
+
+        assertEquals(List.of(), results.results());
+        assertEquals(Set.of(), results.noDataIndexes());
+        assertNotNull(results.stopReason());
+        verify(execution, never()).executeRequest(eq("https://example.test/two"), any(), anyList(),
+                any(), any(), any(), any(), anyList(), anyMap(), anyMap());
+        verifyNoInteractions(notifications);
+    }
+
+    private void failFirstRequest(Exception failure) throws Exception {
+        doThrow(failure).when(execution).executeRequest(eq("https://example.test/one"), any(), anyList(),
+                any(), any(), any(), any(), anyList(), anyMap(), anyMap());
+    }
+
+    private SpiderBatchResultTO executeOneAndTwo() throws Exception {
+        return service.executeBatch("detail", List.of(new SpiderReqTO("detail", "https://example.test/one", null),
+                new SpiderReqTO("detail", "https://example.test/two", null)));
     }
 }

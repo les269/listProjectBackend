@@ -52,6 +52,14 @@ public class GroupDatasetDataController {
         groupDatasetDataService.deleteGroupDatasetData(groupName, primeValue);
     }
 
+    /** 批次刪除，回傳實際刪除的筆數；刪除後執行一般刷新只會重爬這些主鍵。 */
+    @PostMapping("/delete-list")
+    int deleteGroupDatasetDataList(
+            @RequestParam("groupName") String groupName,
+            @RequestBody List<String> primeValues) {
+        return groupDatasetDataService.deleteGroupDatasetDataList(groupName, primeValues);
+    }
+
     @DeleteMapping("/delete-image")
     String deleteGroupDatasetDataForImage(
             @RequestParam("groupName") String groupName,

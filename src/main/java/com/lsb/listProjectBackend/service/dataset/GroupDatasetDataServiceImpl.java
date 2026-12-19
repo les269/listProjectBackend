@@ -62,6 +62,15 @@ public class GroupDatasetDataServiceImpl implements GroupDatasetDataService {
         groupDatasetDataRepository.deleteById(pk);
     }
 
+    @Override
+    public int deleteGroupDatasetDataList(String groupName, List<String> primeValues) {
+        if (Utils.isEmpty(primeValues)) {
+            return 0;
+        }
+        return groupDatasetDataRepository.deleteByGroupNameAndPrimeValues(groupName,
+                primeValues.stream().distinct().toList());
+    }
+
     public String deleteGroupDatasetDataForImage(String groupName, String primeValue) throws IOException {
         GroupDatasetTO groupDataset = groupDatasetService.getGroupDataset(groupName);
         if (groupDataset != null && Utils.isNotBlank(groupDataset.config().getImageSaveFolder())) {

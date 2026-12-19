@@ -193,10 +193,10 @@
 | GET | `/api/dataset/all` | 查詢清單 (`getAllDataset`) | 無 | `List<DatasetTO>` |
 | POST | `/api/dataset/update` | 儲存或更新 (`updateDataset`) | `Body: req: DatasetTO` | `void` |
 | DELETE | `/api/dataset/delete` | 刪除資料 (`deleteDataset`) | `Query: name: String` | `void` |
-| GET | `/api/dataset/refresh` | 送出刷新背景任務 (`refreshData`) | `Query: name: String` | `SpiderJobTO` |
+| GET | `/api/dataset/refresh` | 送出刷新背景任務 (`refreshData`) | `Query: name: String`<br>`Query: force: boolean，預設 false` | `SpiderJobTO` |
 | GET | `/api/dataset/group` | 查詢群組內的 Dataset (`getDatasetListByGroup`) | `Query: groupName: String` | `List<DatasetTO>` |
-| GET | `/api/dataset/group/refresh` | 送出背景任務，刷新群組內所有 `all` 類型 Dataset (`refreshDataByGroup`) | `Query: groupName: String` | `SpiderJobTO` |
-| POST | `/api/dataset/name-list/refresh` | 每個 Dataset 各送出一個刷新背景任務 (`refreshDataByNameList`) | `Body: nameList: List<String>` | `List<SpiderJobTO>` |
+| GET | `/api/dataset/group/refresh` | 送出背景任務，刷新群組內所有 `all` 類型 Dataset；`force = true` 時重爬並重建所有 Dataset (`refreshDataByGroup`) | `Query: groupName: String`<br>`Query: force: boolean，預設 false` | `SpiderJobTO` |
+| POST | `/api/dataset/name-list/refresh` | 每個 Dataset 各送出一個刷新背景任務 (`refreshDataByNameList`) | `Body: nameList: List<String>`<br>`Query: force: boolean，預設 false` | `List<SpiderJobTO>` |
 | POST | `/api/dataset/name-list/get-data` | 查詢資料 (`getDatasetDataByNameList`) | `Body: nameList: List<String>` | `List<DatasetDataTO>` |
 | POST | `/api/dataset/quick-refresh` | 快速更新 (`quickRefresh`) | `Body: to: DatasetQuickRefreshTO` | `Map<String,Object>` |
 
@@ -215,10 +215,12 @@ file／folder 來源路徑不存在時不更新清單。開啟群組自動下載
 `spider_pagination_data` 的分頁設定，以 `dataId` 為主鍵；`spiderPaginationGroupIds`（`List<String>`）
 只讀取這些 groupId，null 時讀取全部，不要送空 list。同一 dataId 出現在多個 groupId 時取 list 中排在前面的
 groupId（null 時依 groupId 字串排序）。`urlKey`（普通 key 或 JSONPath）從該筆 `data` 讀取詳細頁 URL，
-有值時以 URL 執行預設 Spider 並寫入 `__item_url`，空白或取不到時改以主鍵執行。
-一般刷新時先以 `force = false` 執行這些 groupId 的分頁爬蟲，再讀取分頁資料；分頁爬蟲失敗時整個刷新失敗。
+有值時以 URL 執行預設 Spider，空白或取不到時改以主鍵執行。
+刷新時先以相同的 `force`（預設 `false`）執行這些 groupId 的分頁爬蟲，再讀取分頁資料；分頁爬蟲失敗時整個刷新失敗。
 單筆刷新不執行分頁爬蟲。舊欄位 `scrapyPagination` 已移除，讀取時忽略。
 詳見 [Group Dataset Spider](group-dataset-spider.md#分頁-dataset-來源)。
+
+強制刷新（`force = true`）、爬取失敗的處理與重爬方式見 [強制刷新](group-dataset-spider.md#強制刷新與失敗處理)。
 
 Dataset 過濾、群組共用欄位與群組刷新見 [群組管理 Dataset](group-dataset-filter.md)。
 
@@ -235,7 +237,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | GET | `/api/group-dataset/all` | 查詢清單 (`getAllGroupDataset`) | 無 | `List<GroupDatasetTO>` |
 | POST | `/api/group-dataset/update` | 儲存或更新 (`updateGroupDataset`) | `Body: req: GroupDatasetTO` | `void` |
 | DELETE | `/api/group-dataset/delete` | 刪除資料 (`deleteGroupDataset`) | `Query: groupName: String` | `void` |
-| GET | `/api/group-dataset/refresh` | 送出群組刷新背景任務 (`refreshGroupDataset`) | `Query: groupName: String` | `SpiderJobTO` |
+| GET | `/api/group-dataset/refresh` | 送出群組刷新背景任務（`force=false`：`refreshApiGroupDataset`；`force=true`：`syncApiGroupDataset`）。只對 API 群組有作用，其他類型任務結果為「不是 API 群組，資料由 dataset 刷新時補齊」 | `Query: groupName: String`<br>`Query: force: boolean，預設 false` | `SpiderJobTO` |
 
 ### GroupDatasetDataController
 
@@ -249,6 +251,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | GET | `/api/group-dataset-data/all-only-prime-value` | 查詢清單 (`getAllGroupDatasetDataNoJson`) | `Query: groupName: String` | `List<GroupDatasetDataTO>` |
 | POST | `/api/group-dataset-data/update` | 儲存或更新 (`updateGroupDatasetData`) | `Body: req: GroupDatasetDataTO` | `void` |
 | DELETE | `/api/group-dataset-data/delete` | 刪除資料 (`deleteGroupDatasetData`) | `Query: groupName: String`<br>`Query: primeValue: String` | `void` |
+| POST | `/api/group-dataset-data/delete-list` | 批次刪除，回傳實際刪除筆數 (`deleteGroupDatasetDataList`) | `Query: groupName: String`<br>`Body: primeValues: List<String>` | `int` |
 | DELETE | `/api/group-dataset-data/delete-image` | 刪除資料 (`deleteGroupDatasetDataForImage`) | `Query: groupName: String`<br>`Query: primeValue: String` | `String` |
 | POST | `/api/group-dataset-data/update-list` | 儲存或更新 (`updateGroupDatasetDataList`) | `Body: req: List<GroupDatasetDataTO>` | `void` |
 

@@ -78,10 +78,15 @@ public class ApiRequestConfigServiceImpl implements ApiRequestConfigService {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "API configuration not found: " + request.apiId());
         }
+        return callApiWithParams(to, request.json());
+    }
+
+    @Override
+    public JsonNode callApiWithParams(ApiRequestConfigTO apiRequestConfig, JsonNode paramsJson) throws Exception {
         // 直接取得已具備 ApiRequestSettings 型別的設定，供後續替換欄位使用。
-        var settings = to.config();
+        var settings = apiRequestConfig.config();
         // 將傳入的 JSON 轉成一般 Java 物件，作為 JSONPath 樣板取值的資料來源。
-        Object params = objectMapper.convertValue(request.json(), Object.class);
+        Object params = objectMapper.convertValue(paramsJson, Object.class);
         // HttpParams 已與 URL 同步，直接替換 URL 中的 JSONPath 樣板。
         settings.setEndpointUrl(JsonUtils.replaceValueByJsonPath(settings.getEndpointUrl(), params));
         // 將請求本文與成功訊息中的 JSONPath 樣板替換成來源資料的值。
@@ -97,7 +102,7 @@ public class ApiRequestConfigServiceImpl implements ApiRequestConfigService {
             }
         }
         // 保留原設定的識別資訊與時間，搭配替換後的設定呼叫 API，並回傳解析後的 JSON 節點。
-        return callApi(to);
+        return callApi(apiRequestConfig);
     }
 
     /** 依設定發送 HTTP 請求，將回應轉成 JSON 節點並記錄執行結果。 */

@@ -13,6 +13,7 @@
 | `GET /api/dataset/group/refresh` | `DATASET_GROUP` | `GROUP:{groupName}` 與所有綁定此群組的 `DATASET:{name}` | `SpiderJobTO` |
 | `GET /api/group-dataset/refresh` | `GROUP_DATASET` | 同上 | `SpiderJobTO` |
 
+- 三種 Dataset／群組刷新都可帶 `force`（預設 `false`），鎖與一般刷新相同，`params` 會包含 `force`；行為見 [強制刷新與失敗處理](group-dataset-spider.md#強制刷新與失敗處理)。
 - 分頁爬蟲的鎖不含 groupId：執行全部與刷新單一群組互斥，不同 groupId 之間也互斥。
 - 群組刷新鎖住群組底下所有 dataset：dataset 刷新中時群組不可刷新，群組刷新中時其下的 dataset 也不可刷新。
 - pagination 類型的 dataset 刷新會先執行分頁爬蟲，所以也佔用分頁爬蟲的鎖：分頁爬蟲進行中時不可刷新使用它的 dataset，反之亦然。
@@ -38,7 +39,7 @@
 
 - 背景固定 2 條執行緒（`Global.SPIDER_JOB_POOL_SIZE`），超過的任務以 `QUEUED` 排隊。
 - 進行中指 `QUEUED` 或 `RUNNING`，兩者都佔鎖。
-- `message`：成功時為結果摘要（例如「共 12 筆資料」），失敗時為錯誤訊息。遇到驗證頁時同樣為 `FAILED`，並另外寫入 `CHALLENGE_REQUIRED` 通知（見 [Host 憑證與驗證通知](host-credential.md)）。
+- `message`：成功時為結果摘要（例如「共 12 筆資料」），失敗時為錯誤訊息。遇到驗證頁時同樣為 `FAILED`，並另外寫入 `CHALLENGE_REQUIRED` 通知（見 [Host 憑證與驗證通知](host-credential.md)）。Dataset 刷新中途停止時，已完成的資料已儲存，訊息列出成功、查無資料、失敗、未執行的筆數。
 - 結束時寫入一則 `SPIDER_JOB_FINISHED` 通知：成功為 `INFO`，失敗為 `ERROR`；`params` 含 `jobId`、`jobType`、`status` 與任務參數。
 - 已結束的任務保留 7 天（`Global.SPIDER_JOB_KEEP_DAYS`），在啟動與每次送出任務時清理。
 - 目前不支援取消任務。

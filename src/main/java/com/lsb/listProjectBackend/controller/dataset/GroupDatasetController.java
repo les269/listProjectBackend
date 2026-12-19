@@ -43,7 +43,8 @@ public class GroupDatasetController {
     }
     /** 送出背景任務後立即回傳；會鎖住群組與所有綁定此群組的 dataset。 */
     @GetMapping("/refresh")
-    SpiderJobTO refreshGroupDataset(@RequestParam("groupName") String groupName) {
-        return spiderJobLaunchService.launchGroupDatasetRefresh(groupName);
+    SpiderJobTO refreshGroupDataset(@RequestParam("groupName") String groupName,
+            @RequestParam(value = "force", defaultValue = "false") boolean force) {
+        return spiderJobLaunchService.launchGroupDatasetRefresh(groupName, force);
     }
 }

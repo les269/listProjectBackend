@@ -95,7 +95,7 @@ class ReplaceValueMapExecutionTest {
                 .thenReturn(Map.of("item", new CookieListTO("c", List.of(cookie), "", null)));
         var requests = IntStream.range(0, 100).mapToObj(i -> new SpiderReqTO("batch", null, List.of("" + i))).toList();
 
-        var results = service.executeBatch("batch", requests);
+        var results = service.executeBatch("batch", requests).results();
 
         assertEquals(100, results.size());
         for (var json : results) {
@@ -109,7 +109,7 @@ class ReplaceValueMapExecutionTest {
 
         // 下一批重新載入，不留下跨批次的過期快取。
         stubTable("新值");
-        assertEquals("新值", JsonPath.parse(service.executeBatch("batch", requests.subList(0, 1)).getFirst())
+        assertEquals("新值", JsonPath.parse(service.executeBatch("batch", requests.subList(0, 1)).results().getFirst())
                 .read("$.rows[0].gender"));
         verify(repository, times(2)).findAllById(Set.of("gender"));
     }

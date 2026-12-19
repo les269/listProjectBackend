@@ -79,7 +79,7 @@ class SpiderJobLaunchServiceTest {
 
     @Test
     void datasetListCreatesOneJobPerDistinctDataset() throws Exception {
-        List<SpiderJobTO> jobs = service.launchDatasetListRefresh(List.of("a", "b", "a"));
+        List<SpiderJobTO> jobs = service.launchDatasetListRefresh(List.of("a", "b", "a"), false);
 
         assertEquals(2, jobs.size());
         assertEquals(List.of("DATASET:a"), jobs.get(0).lockKeys());
@@ -100,7 +100,7 @@ class SpiderJobLaunchServiceTest {
                 new DatasetTO("a", paginationConfig, null, null), new DatasetTO("b", blankPaginationConfig, null, null),
                 new DatasetTO("c", textConfig, null, null)));
 
-        List<SpiderJobTO> jobs = service.launchDatasetListRefresh(List.of("a", "b", "c"));
+        List<SpiderJobTO> jobs = service.launchDatasetListRefresh(List.of("a", "b", "c"), false);
 
         assertEquals(List.of("DATASET:a", "PAGINATION:p1"), jobs.get(0).lockKeys());
         assertEquals(List.of("DATASET:b"), jobs.get(1).lockKeys());
@@ -116,7 +116,7 @@ class SpiderJobLaunchServiceTest {
         when(datasetService.getDatasetListByNameList(List.of("a")))
                 .thenReturn(List.of(new DatasetTO("a", paginationConfig, null, null)));
 
-        assertEquals(List.of("DATASET:a", "PAGINATION:p1"), service.launchDatasetRefresh("a").lockKeys());
+        assertEquals(List.of("DATASET:a", "PAGINATION:p1"), service.launchDatasetRefresh("a", false).lockKeys());
     }
 
     @Test
@@ -125,7 +125,7 @@ class SpiderJobLaunchServiceTest {
         when(datasetService.getDatasetNameListByGroup("g")).thenReturn(List.of("a", "b"));
         when(datasetService.refreshDataByGroup("g")).thenReturn(List.of("a"));
 
-        SpiderJobRequest datasetGroup = submittedRequest(() -> service.launchDatasetGroupRefresh("g"));
+        SpiderJobRequest datasetGroup = submittedRequest(() -> service.launchDatasetGroupRefresh("g", false));
         assertEquals(List.of("GROUP:g", "DATASET:a", "DATASET:b"), datasetGroup.lockKeys());
         assertEquals("已刷新 1 個資料集：a", datasetGroup.task().run());
     }
@@ -134,21 +134,56 @@ class SpiderJobLaunchServiceTest {
     void groupDatasetRefreshUsesSameLocks() throws Exception {
         when(groupDatasetService.existGroupDataset("g")).thenReturn(true);
         when(datasetService.getDatasetNameListByGroup("g")).thenReturn(List.of("a"));
+        when(groupDatasetService.refreshApiGroupDataset("g")).thenReturn("摘要");
 
-        SpiderJobRequest request = submittedRequest(() -> service.launchGroupDatasetRefresh("g"));
-        request.task().run();
+        SpiderJobRequest request = submittedRequest(() -> service.launchGroupDatasetRefresh("g", false));
 
+        assertEquals("摘要", request.task().run());
         assertEquals(Global.SpiderJobType.GROUP_DATASET, request.jobType());
         assertEquals(List.of("GROUP:g", "DATASET:a"), request.lockKeys());
-        verify(groupDatasetService).refreshGroupDataset("g");
     }
 
     @Test
     void missingGroupIsNotSubmitted() {
-        var error = assertThrows(LsbException.class, () -> service.launchGroupDatasetRefresh("missing"));
+        var error = assertThrows(LsbException.class, () -> service.launchGroupDatasetRefresh("missing", false));
 
         assertEquals(HttpStatus.NOT_FOUND, error.getStatus());
         verify(spiderJobService, never()).submit(anyList());
+    }
+
+    @Test
+    void forceDatasetRefreshIsPassedToServiceAndParams() throws Exception {
+        when(datasetService.refreshData("a", true)).thenReturn("摘要");
+
+        SpiderJobRequest request = submittedRequest(() -> service.launchDatasetListRefresh(List.of("a"), true));
+
+        assertEquals("強制刷新資料集 a", request.description());
+        assertEquals(Map.of("datasetName", "a", "force", true), request.params());
+        assertEquals("摘要", request.task().run());
+    }
+
+    @Test
+    void forceGroupRefreshKeepsGroupLocks() throws Exception {
+        when(groupDatasetService.existGroupDataset("g")).thenReturn(true);
+        when(datasetService.getDatasetNameListByGroup("g")).thenReturn(List.of("a", "b"));
+        when(datasetService.forceRefreshDataByGroup("g")).thenReturn("摘要");
+
+        SpiderJobRequest request = submittedRequest(() -> service.launchDatasetGroupRefresh("g", true));
+
+        assertEquals(List.of("GROUP:g", "DATASET:a", "DATASET:b"), request.lockKeys());
+        assertEquals("摘要", request.task().run());
+        verify(datasetService, never()).refreshDataByGroup("g");
+    }
+
+    @Test
+    void forceGroupDatasetRefreshUsesForceService() throws Exception {
+        when(groupDatasetService.existGroupDataset("g")).thenReturn(true);
+        when(groupDatasetService.syncApiGroupDataset("g")).thenReturn("摘要");
+
+        SpiderJobRequest request = submittedRequest(() -> service.launchGroupDatasetRefresh("g", true));
+
+        assertEquals("摘要", request.task().run());
+        verify(groupDatasetService, never()).refreshApiGroupDataset("g");
     }
 
     @SuppressWarnings("unchecked")

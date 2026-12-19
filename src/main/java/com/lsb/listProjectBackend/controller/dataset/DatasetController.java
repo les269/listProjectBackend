@@ -51,8 +51,9 @@ public class DatasetController {
 
     /** 送出背景任務後立即回傳；此 dataset 已被進行中的任務鎖住時回傳 409。 */
     @GetMapping("/refresh")
-    SpiderJobTO refreshData(@RequestParam("name") String name) {
-        return spiderJobLaunchService.launchDatasetRefresh(name);
+    SpiderJobTO refreshData(@RequestParam("name") String name,
+            @RequestParam(value = "force", defaultValue = "false") boolean force) {
+        return spiderJobLaunchService.launchDatasetRefresh(name, force);
     }
 
     @GetMapping("/group")
@@ -62,14 +63,16 @@ public class DatasetController {
 
     /** 送出背景任務後立即回傳；會鎖住群組與所有綁定此群組的 dataset。 */
     @GetMapping("/group/refresh")
-    SpiderJobTO refreshDataByGroup(@RequestParam("groupName") String groupName) {
-        return spiderJobLaunchService.launchDatasetGroupRefresh(groupName);
+    SpiderJobTO refreshDataByGroup(@RequestParam("groupName") String groupName,
+            @RequestParam(value = "force", defaultValue = "false") boolean force) {
+        return spiderJobLaunchService.launchDatasetGroupRefresh(groupName, force);
     }
 
     /** 每個 dataset 各一個背景任務；任何一個被鎖住時整批不送出並回傳 409。 */
     @PostMapping("/name-list/refresh")
-    List<SpiderJobTO> refreshDataByNameList(@RequestBody List<String> nameList) {
-        return spiderJobLaunchService.launchDatasetListRefresh(nameList);
+    List<SpiderJobTO> refreshDataByNameList(@RequestBody List<String> nameList,
+            @RequestParam(value = "force", defaultValue = "false") boolean force) {
+        return spiderJobLaunchService.launchDatasetListRefresh(nameList, force);
     }
 
     @PostMapping("/name-list/get-data")

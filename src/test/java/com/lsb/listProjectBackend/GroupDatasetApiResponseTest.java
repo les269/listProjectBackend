@@ -1,7 +1,8 @@
 package com.lsb.listProjectBackend;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
+import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.connection.ApiRequestConfigTO;
-import com.lsb.listProjectBackend.domain.connection.SingalCallApiReqTO;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.*;
 import com.lsb.listProjectBackend.repository.dynamic.dataset.GroupDatasetDataRepository;
 import com.lsb.listProjectBackend.repository.dynamic.dataset.GroupDatasetRepository;
@@ -45,8 +46,8 @@ class GroupDatasetApiResponseTest {
         for (String response : List.of("{\"id\":\"one\",\"value\":true}",
                 "[{\"id\":\"one\",\"value\":true}]")) {
             clearInvocations(rows);
-            when(apis.singalCallApi(new SingalCallApiReqTO(api.apiId(), json.createObjectNode()))).thenReturn(json.readTree(response));
-            service.refreshGroupDataset("group");
+            when(apis.callApiWithParams(api, json.createObjectNode())).thenReturn(json.readTree(response));
+            service.refreshApiGroupDataset("group");
             var captor = org.mockito.ArgumentCaptor.forClass(Iterable.class);
             verify(rows).saveAll(captor.capture());
             var stored = (GroupDatasetData) captor.getValue().iterator().next();
@@ -57,22 +58,35 @@ class GroupDatasetApiResponseTest {
     }
 
     @Test
+    void spiderGroupIsNotRefreshedAndExplainsWhere() throws Exception {
+        var config = new GroupDatasetConfig();
+        config.setType(Global.GroupDatasetConfigType.spider);
+        var group = new GroupDataset();
+        group.setConfig(config);
+        when(groups.findById("spider-group")).thenReturn(Optional.of(group));
+
+        assertEquals("不是 API 群組，資料由 dataset 刷新時補齊", service.refreshApiGroupDataset("spider-group"));
+        assertEquals("不是 API 群組，資料由 dataset 刷新時補齊", service.syncApiGroupDataset("spider-group"));
+        verifyNoInteractions(apis, rows);
+    }
+
+    @Test
     void savesOnceAfterAllApiCallsAndKeepsSuccessfulResultsWhenOneFails() throws Exception {
         var failedApi = new ApiRequestConfigTO("failed", "", null, null, null);
         var lastApi = new ApiRequestConfigTO("last", "", null, null, null);
         when(apis.getListById(List.of("api"))).thenReturn(List.of(api, failedApi, lastApi));
-        when(apis.singalCallApi(new SingalCallApiReqTO(api.apiId(), json.createObjectNode()))).thenReturn(json.readTree("[{\"id\":\"one\"},{\"id\":\"two\"}]"));
-        when(apis.singalCallApi(new SingalCallApiReqTO(failedApi.apiId(), json.createObjectNode()))).thenThrow(new IllegalStateException("API unavailable"));
-        when(apis.singalCallApi(new SingalCallApiReqTO(lastApi.apiId(), json.createObjectNode()))).thenReturn(json.readTree("{\"id\":\"three\"}"));
+        when(apis.callApiWithParams(api, json.createObjectNode())).thenReturn(json.readTree("[{\"id\":\"one\"},{\"id\":\"two\"}]"));
+        when(apis.callApiWithParams(failedApi, json.createObjectNode())).thenThrow(new IllegalStateException("API unavailable"));
+        when(apis.callApiWithParams(lastApi, json.createObjectNode())).thenReturn(json.readTree("{\"id\":\"three\"}"));
 
-        service.refreshGroupDataset("group");
+        service.refreshApiGroupDataset("group");
 
         var captor = org.mockito.ArgumentCaptor.forClass(Iterable.class);
         var order = inOrder(apis, rows);
         order.verify(apis).getListById(List.of("api"));
-        order.verify(apis).singalCallApi(new SingalCallApiReqTO(api.apiId(), json.createObjectNode()));
-        order.verify(apis).singalCallApi(new SingalCallApiReqTO(failedApi.apiId(), json.createObjectNode()));
-        order.verify(apis).singalCallApi(new SingalCallApiReqTO(lastApi.apiId(), json.createObjectNode()));
+        order.verify(apis).callApiWithParams(api, json.createObjectNode());
+        order.verify(apis).callApiWithParams(failedApi, json.createObjectNode());
+        order.verify(apis).callApiWithParams(lastApi, json.createObjectNode());
         order.verify(rows).saveAll(captor.capture());
         verifyNoMoreInteractions(rows);
         var savedIds = new java.util.ArrayList<String>();
@@ -84,17 +98,53 @@ class GroupDatasetApiResponseTest {
 
     @Test
     void skipsDatabaseWriteWhenNoApiReturnsRows() throws Exception {
-        when(apis.singalCallApi(new SingalCallApiReqTO(api.apiId(), json.createObjectNode()))).thenReturn(json.readTree("[]"));
-        service.refreshGroupDataset("group");
+        when(apis.callApiWithParams(api, json.createObjectNode())).thenReturn(json.readTree("[]"));
+        service.refreshApiGroupDataset("group");
         verifyNoInteractions(rows);
     }
 
     @Test
     void doesNotStoreScalarOrMixedArrayResponses() throws Exception {
         for (String response : List.of("true", "42", "\"text\"", "[{\"id\":\"one\"},false]")) {
-            when(apis.singalCallApi(new SingalCallApiReqTO(api.apiId(), json.createObjectNode()))).thenReturn(json.readTree(response));
-            service.refreshGroupDataset("group");
+            when(apis.callApiWithParams(api, json.createObjectNode())).thenReturn(json.readTree(response));
+            service.refreshApiGroupDataset("group");
         }
+        verifyNoInteractions(rows);
+    }
+
+    @Test
+    void forceRefreshDeletesRowsMissingFromApi() throws Exception {
+        when(apis.callApiWithParams(api, json.createObjectNode())).thenReturn(json.readTree("[{\"id\":\"one\"},{\"id\":\"two\"}]"));
+        when(rows.findPrimeValuesByGroupName("group")).thenReturn(List.of("one", "gone"));
+
+        assertEquals("已刷新群組資料，更新 2 筆、刪除 1 筆", service.syncApiGroupDataset("group"));
+
+        verify(rows).saveAll(any());
+        verify(rows).deleteByGroupNameAndPrimeValues("group", List.of("gone"));
+    }
+
+    @Test
+    void forceRefreshChangesNothingWhenAnyApiFailsOrReturnsNoRows() throws Exception {
+        var secondApi = new ApiRequestConfigTO("second", "", null, null, null);
+        when(apis.getListById(List.of("api"))).thenReturn(List.of(api, secondApi));
+        when(apis.callApiWithParams(api, json.createObjectNode())).thenReturn(json.readTree("{\"id\":\"one\"}"));
+        when(apis.callApiWithParams(secondApi, json.createObjectNode())).thenThrow(new IllegalStateException("API unavailable"))
+                .thenReturn(json.readTree("[]"));
+
+        assertForceRefreshRejected();
+        assertForceRefreshRejected();
+    }
+
+    @Test
+    void forceRefreshChangesNothingWhenApiConfigIsMissing() {
+        when(apis.getListById(List.of("api"))).thenReturn(List.of());
+
+        assertForceRefreshRejected();
+    }
+
+    private void assertForceRefreshRejected() {
+        var error = assertThrows(LsbException.class, () -> service.syncApiGroupDataset("group"));
+        assertEquals(ErrorCode.GROUP_DATASET_API_INCOMPLETE, error.getErrorCode());
         verifyNoInteractions(rows);
     }
 }

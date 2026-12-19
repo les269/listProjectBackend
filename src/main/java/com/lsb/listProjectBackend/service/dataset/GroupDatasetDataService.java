@@ -13,5 +13,7 @@ public interface GroupDatasetDataService {
     void updateGroupDatasetData(GroupDatasetDataTO req);
     void updateGroupDatasetDataList(List<GroupDatasetDataTO> req);
     void deleteGroupDatasetData(String groupName, String primeValue);
+    /** 批次刪除，不存在的主鍵忽略，回傳實際刪除的筆數。 */
+    int deleteGroupDatasetDataList(String groupName, List<String> primeValues);
     String deleteGroupDatasetDataForImage(String groupName, String primeValue) throws IOException;
 }

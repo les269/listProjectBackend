@@ -1,7 +1,9 @@
 package com.lsb.listProjectBackend;
 
+import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.dataset.DatasetQuickRefreshTO;
+import com.lsb.listProjectBackend.domain.spider.SpiderBatchResultTO;
 import com.lsb.listProjectBackend.domain.spider.SpiderReqTO;
 import com.lsb.listProjectBackend.entity.dynamic.dataset.*;
 import com.lsb.listProjectBackend.mapper.dataset.GroupDatasetDataMapper;
@@ -40,11 +42,16 @@ class GroupDatasetSpiderRefreshTest {
     private final SpiderPaginationDataRepository paginationRows = mock(SpiderPaginationDataRepository.class);
     private final SpiderJobService spiderJobService = mock(SpiderJobService.class);
     private final DatasetServiceImpl service = new DatasetServiceImpl(datasets, rows, groups, groupService,
-            spiders, spiderJobService, paginationRows, datasetRows, images, null, null, copies);
+            spiders, spiderJobService, new DatasetSourceReader(paginationRows), new DatasetFilingService(),
+            new DatasetSpiderCrawler(spiders, rows, copies), new DatasetRowBuilder(), datasetRows, images, null,
+            null);
     private final GroupDatasetConfig config = new GroupDatasetConfig();
 
     @BeforeEach
-    void setup() {
+    void setup() throws Exception {
+        // 預設每一筆都成功但沒有擷取到欄位
+        when(spiders.executeBatch(any(), anyList())).thenAnswer(invocation -> completed(
+                Collections.nCopies(invocation.<List<SpiderReqTO>>getArgument(1).size(), "{}").toArray(String[]::new)));
         var spider = new GroupDatasetSpider();
         spider.setSpiderId("detail");
         spider.setDefault(true);
@@ -88,8 +95,8 @@ class GroupDatasetSpiderRefreshTest {
         second.setConfig(secondConfig);
         when(datasets.findById("second")).thenReturn(Optional.of(second));
 
-        service.refreshData("dataset");
-        service.refreshData("second");
+        service.refreshData("dataset", false);
+        service.refreshData("second", false);
 
         verify(images, times(2)).downloadImageFromUrl("https://example.test/cover.jpg", directory.toString(),
                 "one", Map.of(), null, "https://example.test/detail");
@@ -101,7 +108,7 @@ class GroupDatasetSpiderRefreshTest {
         var dataset = datasets.findById("dataset").orElseThrow();
         dataset.getConfig().setType(Global.DatasetConfigType.all);
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         verifyNoInteractions(images);
         verify(rows).findByGroupName("group");
@@ -123,7 +130,7 @@ class GroupDatasetSpiderRefreshTest {
         var dataset = datasets.findById("dataset").orElseThrow();
         dataset.getConfig().setType(Global.DatasetConfigType.all);
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         verifyNoInteractions(images);
     }
@@ -132,10 +139,10 @@ class GroupDatasetSpiderRefreshTest {
     void executesDefaultSpiderBatchThenSavesAllNewRowsOnce() throws Exception {
         var requests = List.of(new SpiderReqTO("detail", null, List.of("one")),
                 new SpiderReqTO("detail", null, List.of("two")));
-        when(spiders.executeBatch("detail", requests)).thenReturn(List.of("{\"title\":\"First\"}",
+        when(spiders.executeBatch("detail", requests)).thenReturn(completed("{\"title\":\"First\"}",
                 "{\"title\":\"Second\"}"));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         var saved = ArgumentCaptor.forClass(Iterable.class);
         var order = inOrder(spiders, rows, datasetRows);
@@ -154,9 +161,14 @@ class GroupDatasetSpiderRefreshTest {
     void stoppedBatchSavesCompletedRowsButKeepsDatasetData() throws Exception {
         var requests = List.of(new SpiderReqTO("detail", null, List.of("one")),
                 new SpiderReqTO("detail", null, List.of("two")));
-        when(spiders.executeBatch("detail", requests)).thenReturn(List.of("{\"title\":\"First\"}"));
+        when(spiders.executeBatch("detail", requests)).thenReturn(
+                new SpiderBatchResultTO(List.of("{\"title\":\"First\"}"), Set.of(), "timeout"));
 
-        service.refreshData("dataset");
+        var error = assertThrows(LsbException.class, () -> service.refreshData("dataset", false));
+
+        assertEquals(ErrorCode.DATASET_REFRESH_STOPPED, error.getErrorCode());
+        assertEquals(Map.of("success", 1, "noData", 0, "failed", 1, "skipped", 0, "reason", "timeout"),
+                error.getArgs());
 
         var saved = ArgumentCaptor.forClass(Iterable.class);
         verify(rows).saveAll(saved.capture());
@@ -170,9 +182,9 @@ class GroupDatasetSpiderRefreshTest {
     void emptySpiderResultStillSavesPrimaryKeyAndOtherRows() throws Exception {
         var requests = List.of(new SpiderReqTO("detail", null, List.of("one")),
                 new SpiderReqTO("detail", null, List.of("two")));
-        when(spiders.executeBatch("detail", requests)).thenReturn(List.of("{}", "{\"title\":\"Second\"}"));
+        when(spiders.executeBatch("detail", requests)).thenReturn(completed("{}", "{\"title\":\"Second\"}"));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         var saved = ArgumentCaptor.forClass(Iterable.class);
         verify(rows).saveAll(saved.capture());
@@ -199,9 +211,9 @@ class GroupDatasetSpiderRefreshTest {
         var requests = List.of(
                 new SpiderReqTO("detail", "https://example.test/new", List.of("new", "https://example.test/new")),
                 new SpiderReqTO("detail", null, List.of("nolink")));
-        when(spiders.executeBatch("detail", requests)).thenReturn(List.of("{\"title\":\"New\"}", "{}"));
+        when(spiders.executeBatch("detail", requests)).thenReturn(completed("{\"title\":\"New\"}", "{}"));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         verify(paginationRows, times(1)).findAllBySpiderPaginationId("list");
         var saved = ArgumentCaptor.forClass(Iterable.class);
@@ -209,8 +221,7 @@ class GroupDatasetSpiderRefreshTest {
         var values = new ArrayList<GroupDatasetData>();
         saved.getValue().forEach(value -> values.add((GroupDatasetData) value));
         assertEquals(List.of("new", "nolink"), values.stream().map(GroupDatasetData::getPrimeValue).toList());
-        assertEquals("https://example.test/new", values.getFirst().getJson().get("__item_url"));
-        assertFalse(values.getLast().getJson().containsKey("__item_url"));
+        assertEquals("New", values.getFirst().getJson().get("title"));
         assertEquals(List.of("old", "new", "nolink"),
                 savedData().stream().map(item -> item.get("id")).toList());
     }
@@ -219,7 +230,7 @@ class GroupDatasetSpiderRefreshTest {
     void paginationRunsPaginationSpiderBeforeReading() throws Exception {
         var datasetConfig = paginationConfig(List.of("2026"));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         var order = inOrder(spiders, paginationRows);
         order.verify(spiders).executePaginationGroups("list", false, datasetConfig.getSpiderPaginationGroupIds());
@@ -232,7 +243,7 @@ class GroupDatasetSpiderRefreshTest {
         paginationConfig(null);
         when(spiders.executePaginationGroups("list", false, null)).thenThrow(new IllegalStateException("boom"));
 
-        assertThrows(IllegalStateException.class, () -> service.refreshData("dataset"));
+        assertThrows(IllegalStateException.class, () -> service.refreshData("dataset", false));
 
         verifyNoInteractions(paginationRows);
         verify(spiders, never()).executeBatch(any(), any());
@@ -241,9 +252,9 @@ class GroupDatasetSpiderRefreshTest {
 
     @Test
     void nonPaginationRefreshDoesNotRunPaginationSpider() throws Exception {
-        when(spiders.executeBatch(eq("detail"), anyList())).thenReturn(List.of("{}", "{}"));
+        when(spiders.executeBatch(eq("detail"), anyList())).thenReturn(completed("{}", "{}"));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         verify(spiders, never()).executePaginationGroups(any(), anyBoolean(), any());
     }
@@ -257,7 +268,7 @@ class GroupDatasetSpiderRefreshTest {
                 paginationRow("ranking", "A", Map.of("link", "https://example.test/ranking")),
                 paginationRow("new", "A", Map.of("link", "https://example.test/new"))));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         String expectedUrl = "https://example.test/" + groupIds.getFirst();
         verify(spiders).executeBatch("detail",
@@ -271,7 +282,7 @@ class GroupDatasetSpiderRefreshTest {
                 paginationRow("2026", "A", Map.of("link", "https://example.test/2026")),
                 paginationRow("2025", "A", Map.of("link", "https://example.test/2025"))));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         verify(spiders).executeBatch("detail",
                 List.of(new SpiderReqTO("detail", "https://example.test/2025", List.of("A", "https://example.test/2025"))));
@@ -281,7 +292,7 @@ class GroupDatasetSpiderRefreshTest {
     void duplicatedGroupIdsAreQueriedOnce() throws Exception {
         paginationConfig(List.of("2026", "2026"));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         verify(paginationRows).findAllBySpiderPaginationIdAndGroupIdIn("list", List.of("2026"));
     }
@@ -294,7 +305,7 @@ class GroupDatasetSpiderRefreshTest {
         when(paginationRows.findAllBySpiderPaginationIdAndGroupIdIn("list", List.of("2026")))
                 .thenReturn(List.of(paginationRow("2026", "kept", Map.of())));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         assertEquals(List.of("kept"), savedData().stream().map(item -> item.get("id")).toList());
         verify(spiders, never()).executeBatch(any(), any());
@@ -320,7 +331,7 @@ class GroupDatasetSpiderRefreshTest {
         var datasetConfig = datasets.findById("dataset").orElseThrow().getConfig();
         datasetConfig.setType(Global.DatasetConfigType.pagination);
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         verifyNoInteractions(paginationRows, spiders);
         assertTrue(savedData().isEmpty());
@@ -329,7 +340,7 @@ class GroupDatasetSpiderRefreshTest {
     @Test
     void missingDefaultSpiderDoesNotExecuteOrSaveNewGroupRows() throws Exception {
         config.setGroupDatasetSpiderList(null);
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
         verifyNoInteractions(spiders);
         verify(rows, never()).saveAll(any());
         verify(datasetRows).save(any(DatasetData.class));
@@ -384,7 +395,7 @@ class GroupDatasetSpiderRefreshTest {
         assertEquals(List.of(Map.of("id", "one", "title", "New", "label", "[New]"),
                 Map.of("id", "two", "title", "Second")), savedData());
         assertEquals("[New]", result.get("label"));
-        verify(groupService, never()).refreshGroupDataset(any());
+        verify(groupService, never()).refreshApiGroupDataset(any());
         verify(rows, never()).findByGroupName(any());
         verify(spiders, never()).executeBatch(any(), any());
     }
@@ -519,7 +530,7 @@ class GroupDatasetSpiderRefreshTest {
         var existing = row("one", Map.of("title", "Original"));
         when(rows.findByGroupName("group")).thenReturn(List.of(existing));
 
-        service.refreshData("dataset");
+        service.refreshData("dataset", false);
 
         var saved = ArgumentCaptor.forClass(DatasetData.class);
         verify(datasetRows).save(saved.capture());
@@ -569,5 +580,148 @@ class GroupDatasetSpiderRefreshTest {
         row.setPrimeValue(key);
         row.setJson(new LinkedHashMap<>(json));
         return row;
+    }
+
+    @Test
+    void forceRefreshRecrawlsExistingKeysAndMergesResults() throws Exception {
+        when(rows.findByGroupName("group")).thenReturn(List.of(
+                row("one", Map.of("id", "one", "title", "Old", "cover", "old.jpg", "note", "kept"))));
+        var requests = List.of(new SpiderReqTO("detail", null, List.of("one")),
+                new SpiderReqTO("detail", null, List.of("two")));
+        when(spiders.executeBatch("detail", requests))
+                .thenReturn(completed("{\"title\":\"New\",\"cover\":\"\"}", "{\"title\":\"Second\"}"));
+
+        String message = service.refreshData("dataset", true);
+
+        // 抓不到的欄位以空值覆蓋，爬蟲沒有回傳的欄位保留，且同主鍵不重複
+        assertEquals(List.of(Map.of("id", "one", "title", "New", "cover", "", "note", "kept"),
+                Map.of("id", "two", "title", "Second")), savedData());
+        assertEquals("已刷新，爬取成功 2 筆、查無資料 0 筆", message);
+    }
+
+    @Test
+    void mergeUsesRowsReadAfterCrawling() throws Exception {
+        when(rows.findByGroupName("group")).thenReturn(
+                List.of(row("one", Map.of("id", "one", "other", "before"))),
+                List.of(row("one", Map.of("id", "one", "other", "after"))));
+
+        service.refreshData("dataset", true);
+
+        assertEquals("after", savedData().getFirst().get("other"));
+    }
+
+    @Test
+    void noDataKeepsExistingRowButStoresNewKey() throws Exception {
+        when(rows.findByGroupName("group")).thenReturn(List.of(row("one", Map.of("id", "one", "title", "Old"))));
+        when(spiders.executeBatch(eq("detail"), anyList())).thenReturn(
+                new SpiderBatchResultTO(List.of("{\"title\":\"\"}", "{}"), Set.of(0, 1), null));
+
+        String message = service.refreshData("dataset", true);
+
+        assertEquals(List.of("two"), savedGroupKeys());
+        assertEquals(List.of(Map.of("id", "one", "title", "Old"), Map.of("id", "two")), savedData());
+        assertEquals("已刷新，爬取成功 0 筆、查無資料 2 筆", message);
+    }
+
+    @Test
+    void firstRequestFailureWritesNothing() throws Exception {
+        when(spiders.executeBatch(eq("detail"), anyList()))
+                .thenReturn(new SpiderBatchResultTO(List.of(), Set.of(), "timeout"));
+
+        var error = assertThrows(LsbException.class, () -> service.refreshData("dataset", true));
+
+        assertEquals(1, error.getArgs().get("failed"));
+        assertEquals(1, error.getArgs().get("skipped"));
+        verify(rows, never()).saveAll(any());
+        verify(datasetRows, never()).save(any());
+    }
+
+    @Test
+    void forceRefreshForcesPaginationSpider() throws Exception {
+        paginationConfig(List.of("2026"));
+
+        service.refreshData("dataset", true);
+
+        verify(spiders).executePaginationGroups("list", true, List.of("2026"));
+    }
+
+    @Test
+    void forceRefreshByGroupCrawlsDistinctKeysOnceAndRebuildsAllDatasets() throws Exception {
+        groupDatasets();
+        when(paginationRows.findAllBySpiderPaginationIdIn(List.of("list"))).thenReturn(List.of(
+                paginationRow("2026", "two", Map.of("link", "https://example.test/two")),
+                paginationRow("2026", "three", Map.of("link", "https://example.test/three"))));
+        when(rows.findByGroupName("group")).thenReturn(List.of(row("one", Map.of("id", "one", "title", "Old"))));
+        // two 同時在文字清單與分頁資料中，只爬一次並使用 URL
+        var requests = List.of(new SpiderReqTO("detail", null, List.of("one")),
+                new SpiderReqTO("detail", "https://example.test/two", List.of("two", "https://example.test/two")),
+                new SpiderReqTO("detail", "https://example.test/three",
+                        List.of("three", "https://example.test/three")));
+        when(spiders.executeBatch("detail", requests)).thenReturn(completed("{\"title\":\"1\"}",
+                "{\"title\":\"2\"}", "{\"title\":\"3\"}"));
+
+        String message = service.forceRefreshDataByGroup("group");
+
+        assertEquals("已刷新 3 個資料集，爬取成功 3 筆、查無資料 0 筆", message);
+        verify(spiders, times(1)).executeBatch(any(), any());
+        verify(spiders, never()).executePaginationGroups(any(), anyBoolean(), any());
+        assertEquals(Map.of("dataset", List.of("one", "two"), "page", List.of("two", "three"),
+                "every", List.of("one", "two", "three")), savedGroupDatasetKeys());
+    }
+
+    @Test
+    void stoppedForceRefreshByGroupSavesRowsWithoutRebuildingDatasets() throws Exception {
+        groupDatasets();
+        when(spiders.executeBatch(eq("detail"), anyList()))
+                .thenReturn(new SpiderBatchResultTO(List.of("{\"title\":\"1\"}"), Set.of(), "timeout"));
+
+        assertThrows(LsbException.class, () -> service.forceRefreshDataByGroup("group"));
+
+        assertEquals(List.of("one"), savedGroupKeys());
+        verifyNoInteractions(datasetRows);
+    }
+
+    /** 群組內有 text（one、two）、pagination、all 三種 Dataset。 */
+    private void groupDatasets() {
+        var pageConfig = new DatasetConfig();
+        pageConfig.setType(Global.DatasetConfigType.pagination);
+        pageConfig.setGroupName("group");
+        pageConfig.setSpiderPaginationId("list");
+        pageConfig.setUrlKey("$.link");
+        var page = new Dataset();
+        page.setName("page");
+        page.setConfig(pageConfig);
+        var everyConfig = new DatasetConfig();
+        everyConfig.setType(Global.DatasetConfigType.all);
+        everyConfig.setGroupName("group");
+        var every = new Dataset();
+        every.setName("every");
+        every.setConfig(everyConfig);
+        var text = datasets.findById("dataset").orElseThrow();
+        when(datasets.findByGroupName("group")).thenReturn(List.of(text, page, every));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, List<Object>> savedGroupDatasetKeys() {
+        ArgumentCaptor<Iterable<DatasetData>> saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(datasetRows).saveAll(saved.capture());
+        Map<String, List<Object>> keysByDataset = new HashMap<>();
+        for (DatasetData data : saved.getValue()) {
+            keysByDataset.put(data.getDatasetName(), data.getData().stream().map(item -> item.get("id")).toList());
+        }
+        return keysByDataset;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> savedGroupKeys() {
+        ArgumentCaptor<Iterable<GroupDatasetData>> saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(rows).saveAll(saved.capture());
+        List<String> keys = new ArrayList<>();
+        saved.getValue().forEach(row -> keys.add(row.getPrimeValue()));
+        return keys;
+    }
+
+    private static SpiderBatchResultTO completed(String... results) {
+        return new SpiderBatchResultTO(List.of(results), Set.of(), null);
     }
 }

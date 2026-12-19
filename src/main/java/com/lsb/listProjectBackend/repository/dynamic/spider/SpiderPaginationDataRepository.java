@@ -12,6 +12,10 @@ public interface SpiderPaginationDataRepository extends JpaRepository<SpiderPagi
     @Query(value = "SELECT * FROM spider_pagination_data WHERE spider_pagination_id = :spiderPaginationId", nativeQuery = true)
     List<SpiderPaginationData> findAllBySpiderPaginationId(@Param("spiderPaginationId") String spiderPaginationId);
 
+    @Query(value = "SELECT * FROM spider_pagination_data WHERE spider_pagination_id IN (:spiderPaginationIds)", nativeQuery = true)
+    List<SpiderPaginationData> findAllBySpiderPaginationIdIn(
+            @Param("spiderPaginationIds") List<String> spiderPaginationIds);
+
     @Query(value = "SELECT * FROM spider_pagination_data WHERE spider_pagination_id = :spiderPaginationId AND group_id = :groupId", nativeQuery = true)
     List<SpiderPaginationData> findAllBySpiderPaginationIdAndGroupId(@Param("spiderPaginationId") String spiderPaginationId,
             @Param("groupId") String groupId);

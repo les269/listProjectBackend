@@ -6,7 +6,11 @@ import com.lsb.listProjectBackend.entity.dynamic.dataset.*;
 import com.lsb.listProjectBackend.entity.dynamic.spider.ExtractionCondition;
 import com.lsb.listProjectBackend.mapper.dataset.DatasetMapper;
 import com.lsb.listProjectBackend.repository.dynamic.dataset.*;
+import com.lsb.listProjectBackend.service.dataset.DatasetFilingService;
+import com.lsb.listProjectBackend.service.dataset.DatasetRowBuilder;
 import com.lsb.listProjectBackend.service.dataset.DatasetServiceImpl;
+import com.lsb.listProjectBackend.service.dataset.DatasetSourceReader;
+import com.lsb.listProjectBackend.service.dataset.DatasetSpiderCrawler;
 import com.lsb.listProjectBackend.service.dataset.GroupDatasetService;
 import com.lsb.listProjectBackend.utils.ConditionUtils;
 import com.lsb.listProjectBackend.utils.Global;
@@ -100,7 +104,8 @@ class DatasetGroupFilterTest {
         private final DatasetDataRepository datasetRows = mock(DatasetDataRepository.class);
         private final GroupDatasetService groupService = mock(GroupDatasetService.class);
         private final DatasetServiceImpl service = new DatasetServiceImpl(datasets, rows, groups, groupService,
-                null, null, null, datasetRows, null, null, null, null);
+                null, null, new DatasetSourceReader(null), new DatasetFilingService(),
+                new DatasetSpiderCrawler(null, rows, null), new DatasetRowBuilder(), datasetRows, null, null, null);
         private final GroupDatasetConfig groupConfig = new GroupDatasetConfig();
         private final List<GroupDatasetData> groupRows = List.of(
                 row("a", Map.of("id", "a", "year", "2024", "title", "A")),
@@ -135,7 +140,7 @@ class DatasetGroupFilterTest {
             target.getConfig().setFieldList(List.of(fixed("note", "own ${label}"), fixed("id", "changed")));
             when(datasets.findById("anime-2024")).thenReturn(Optional.of(target));
 
-            service.refreshData("anime-2024");
+            service.refreshData("anime-2024", false);
 
             var captor = ArgumentCaptor.forClass(DatasetData.class);
             verify(datasetRows).save(captor.capture());
@@ -163,7 +168,7 @@ class DatasetGroupFilterTest {
             assertEquals(List.of("anime-2024", "anime-old"), refreshed);
             verify(datasets, never()).findAll();
             verify(rows, times(1)).findByGroupName("anime");
-            verify(groupService).refreshGroupDataset("anime");
+            verify(groupService).refreshApiGroupDataset("anime");
             verify(datasetRows, never()).save(any());
             var saved = savedAll();
             assertEquals(List.of("anime-2024", "anime-old"), saved.stream().map(DatasetData::getDatasetName).toList());
@@ -185,7 +190,7 @@ class DatasetGroupFilterTest {
         private final DatasetRepository datasets = mock(DatasetRepository.class);
         private final DatasetMapper datasetMapper = mock(DatasetMapper.class);
         private final DatasetServiceImpl service = new DatasetServiceImpl(datasets, null, null, null,
-                null, null, null, null, null, datasetMapper, null, null);
+                null, null, null, null, null, null, null, null, datasetMapper, null);
 
         @Test
         void getQueriesDatasetsByGroup() {

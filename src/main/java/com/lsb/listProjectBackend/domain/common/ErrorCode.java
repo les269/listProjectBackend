@@ -57,6 +57,11 @@ public enum ErrorCode {
     // dataset
     DATASET_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到資料集: {datasetName}"),
     GROUP_DATASET_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到群組: {groupName}"),
+    /** 只出現在背景任務的失敗訊息；已完成的資料已儲存，主鍵清單見 log。 */
+    DATASET_REFRESH_STOPPED(HttpStatus.BAD_GATEWAY,
+            "刷新中途停止，成功 {success} 筆、查無資料 {noData} 筆、失敗 {failed} 筆、未執行 {skipped} 筆: {reason}"),
+    /** 只出現在背景任務的失敗訊息。 */
+    GROUP_DATASET_API_INCOMPLETE(HttpStatus.BAD_GATEWAY, "API 未全部成功，群組資料沒有變更: {detail}"),
 
     // theme
     THEME_NOT_FOUND(HttpStatus.NOT_FOUND, "找不到主題: {headerId}"),

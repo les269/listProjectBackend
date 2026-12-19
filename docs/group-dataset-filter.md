@@ -53,11 +53,12 @@ Dataset 是群組資料（`group_dataset_data`）經過篩選與整理後的視�
 
 `GET /api/dataset/group/refresh?groupName=` 送出背景任務，刷新群組內所有 `all` 類型的 Dataset，任務結束時 `message` 列出已刷新的名稱（見 [爬蟲背景任務](spider-job.md)）：
 
-1. 執行群組資料刷新（`refreshGroupDataset`，API 類型群組）。
+1. 執行群組資料刷新（`refreshApiGroupDataset`，只對 API 類型群組有作用）。
 2. 查詢一次群組資料，在記憶體中為每個 Dataset 過濾與整理。
 3. 以 `saveAll` 一次寫入所有 `dataset_data`，最後依群組設定下載圖片。
 
-file、folder、text、pagination 類型需要讀取來源或爬取，仍以 `/api/dataset/refresh` 個別刷新。
+file、folder、text、pagination 類型需要讀取來源或爬取，仍以 `/api/dataset/refresh` 個別刷新；
+或加上 `force=true` 重爬並重建群組內所有 Dataset，見 [強制刷新](group-dataset-spider.md#強制刷新與失敗處理)。
 
 ## 驗證
 

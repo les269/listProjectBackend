@@ -49,15 +49,15 @@ class SpiderFailureContinuationTest {
                 new SpiderReqTO("detail", null, List.of("three"))));
 
         assertEquals(List.of("one", "two", "three"),
-                results.stream().map(json -> JsonPath.<String>read(json, "$.id")).toList());
+                results.results().stream().map(json -> JsonPath.<String>read(json, "$.id")).toList());
         assertEquals(List.of("done", "done", "done"),
-                results.stream().map(json -> JsonPath.<String>read(json, "$.after")).toList());
+                results.results().stream().map(json -> JsonPath.<String>read(json, "$.after")).toList());
         verify(execution, times(3)).getConnection("{{$.workno}}?locale=zh_TW");
     }
 
     @ParameterizedTest
     @EnumSource(Global.ExtractionRuleMode.class)
-    void timeoutDoesNotStopBatchOrDiscardCollectedData(Global.ExtractionRuleMode mode) throws Exception {
+    void timeoutStopsBatch(Global.ExtractionRuleMode mode) throws Exception {
         setup(mode, "https://example.test/timeout");
         var connection = mock(Connection.class);
         doReturn(connection).when(execution).getConnection("https://example.test/timeout");
@@ -69,11 +69,9 @@ class SpiderFailureContinuationTest {
                 new SpiderReqTO("detail", null, List.of("one")),
                 new SpiderReqTO("detail", null, List.of("two"))));
 
-        assertEquals(2, results.size());
-        assertEquals("one", JsonPath.read(results.getFirst(), "$.id"));
-        assertEquals("two", JsonPath.read(results.getLast(), "$.id"));
-        assertEquals("done", JsonPath.read(results.getLast(), "$.after"));
-        verify(connection, times(2)).execute();
+        assertEquals(List.of(), results.results());
+        assertEquals("test timeout", results.stopReason());
+        verify(connection, times(1)).execute();
     }
 
     @ParameterizedTest
