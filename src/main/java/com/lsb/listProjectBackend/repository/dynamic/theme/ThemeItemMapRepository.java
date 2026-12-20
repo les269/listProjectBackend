@@ -18,4 +18,7 @@ public interface ThemeItemMapRepository extends JpaRepository<ThemeItemMap, Them
 
     @Query(value = "SELECT * FROM theme_item_map WHERE header_id = :headerId", nativeQuery = true)
     List<ThemeItemMap> findAllByHeaderId(@Param("headerId") String headerId);
+
+    @Query(value = "SELECT m.item_id, m.header_id, m.type, t.json FROM theme_item_map m JOIN theme_item t ON t.item_id = m.item_id AND t.type = m.type WHERE m.type = :type", nativeQuery = true)
+    List<ThemeItemMapWithItem> findAllWithItemByType(@Param("type") String type);
 }

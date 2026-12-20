@@ -8,8 +8,10 @@ import org.mapstruct.Mapper;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.lsb.listProjectBackend.domain.theme.ThemeItemMapWithItemTO;
 import com.lsb.listProjectBackend.domain.theme.ThemeItemTO;
 import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeItem;
+import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeItemMapWithItem;
 
 @Mapper(config = SpringAndIgnoreUnmappedMapperConfig.class)
 public interface ThemeItemMapper {
@@ -21,6 +23,10 @@ public interface ThemeItemMapper {
     ThemeItemTO toDomain(ThemeItem entity);
 
     List<ThemeItemTO> toDomain(List<ThemeItem> list);
+
+    ThemeItemMapWithItemTO toMapWithItem(ThemeItemMapWithItem projection);
+
+    List<ThemeItemMapWithItemTO> toMapWithItem(List<ThemeItemMapWithItem> list);
 
     default JsonNode mapToJsonNode(String jsonString) {
         try {

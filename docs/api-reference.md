@@ -488,6 +488,7 @@ Spider 設定與既有資料升級方式見 [GroupDataset Spider 設定](group-d
 | 方法 | 路徑 | 用途／處理方法 | 輸入參數 | 回傳型別 |
 | --- | --- | --- | --- | --- |
 | GET | `/api/theme/item/map/by-type` | 查詢資料 (`getThemeItemMapByType`) | `Query: type: Global.ThemeItemType` | `List<ThemeItemMapTO>` |
+| GET | `/api/theme/item/map/with-item` | 查詢該 type 所有 header 對應的 theme item，略過 item 不存在的對應 (`getThemeItemMapWithItemByType`) | `Query: type: Global.ThemeItemType` | `List<ThemeItemMapWithItemTO>` |
 | POST | `/api/theme/item/map/update` | 儲存或更新 (`updateThemeItemMap`) | `Body: req: ThemeItemMapTO` | `void` |
 | DELETE | `/api/theme/item/map/delete` | 刪除資料 (`deleteThemeItemMap`) | `Query: type: Global.ThemeItemType`<br>`Query: headerId: String` | `void` |
 | GET | `/api/theme/item/map/in-use` | 檢查使用狀態 (`themeItemMapInUse`) | `Query: type: Global.ThemeItemType`<br>`Query: itemId: String` | `boolean` |
@@ -575,6 +576,7 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/list-project-backend/
 - [ThemeHeaderTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeHeaderTO.java)
 - [ThemeHiddenTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeHiddenTO.java)
 - [ThemeItemMapTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeItemMapTO.java)
+- [ThemeItemMapWithItemTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeItemMapWithItemTO.java)
 - [ThemeItemTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeItemTO.java)
 - [ThemeTopCustomValueTO](../src/main/java/com/lsb/listProjectBackend/domain/theme/ThemeTopCustomValueTO.java)
 - [Global 列舉定義](../src/main/java/com/lsb/listProjectBackend/utils/Global.java)

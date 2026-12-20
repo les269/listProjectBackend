@@ -1,6 +1,7 @@
 package com.lsb.listProjectBackend.controller.theme;
 
 import com.lsb.listProjectBackend.domain.theme.ThemeItemMapTO;
+import com.lsb.listProjectBackend.domain.theme.ThemeItemMapWithItemTO;
 import com.lsb.listProjectBackend.service.theme.ThemeItemService;
 import com.lsb.listProjectBackend.utils.Global;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,11 @@ public class ThemeItemMapController {
     @GetMapping("/by-type")
     List<ThemeItemMapTO> getThemeItemMapByType(@RequestParam("type") Global.ThemeItemType type) {
         return themeItemService.getAllThemeItemMapByType(type);
+    }
+
+    @GetMapping("/with-item")
+    List<ThemeItemMapWithItemTO> getThemeItemMapWithItemByType(@RequestParam("type") Global.ThemeItemType type) {
+        return themeItemService.getAllThemeItemMapWithItemByType(type);
     }
 
     @PostMapping("/update")

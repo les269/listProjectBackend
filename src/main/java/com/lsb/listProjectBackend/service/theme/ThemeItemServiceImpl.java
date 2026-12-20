@@ -5,6 +5,7 @@ import com.lsb.listProjectBackend.domain.theme.CopyThemeItemReqTO;
 import com.lsb.listProjectBackend.domain.common.ErrorCode;
 import com.lsb.listProjectBackend.domain.common.LsbException;
 import com.lsb.listProjectBackend.domain.theme.ThemeItemMapTO;
+import com.lsb.listProjectBackend.domain.theme.ThemeItemMapWithItemTO;
 import com.lsb.listProjectBackend.domain.theme.ThemeItemTO;
 import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeItem;
 import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeItemMap;
@@ -13,6 +14,7 @@ import com.lsb.listProjectBackend.entity.dynamic.theme.ThemeItemPK;
 import com.lsb.listProjectBackend.mapper.theme.ThemeItemMapMapper;
 import com.lsb.listProjectBackend.mapper.theme.ThemeItemMapper;
 import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeItemMapRepository;
+import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeItemMapWithItem;
 import com.lsb.listProjectBackend.repository.dynamic.theme.ThemeItemRepository;
 import com.lsb.listProjectBackend.utils.Global;
 import lombok.RequiredArgsConstructor;
@@ -77,6 +79,11 @@ public class ThemeItemServiceImpl implements ThemeItemService {
 
     public List<ThemeItemMapTO> getAllThemeItemMapByType(Global.ThemeItemType type) {
         return themeItemMapMapper.toDomain(themeItemMapRepository.findAllByType(type.name()));
+    }
+
+    public List<ThemeItemMapWithItemTO> getAllThemeItemMapWithItemByType(Global.ThemeItemType type) {
+        List<ThemeItemMapWithItem> maps = themeItemMapRepository.findAllWithItemByType(type.name());
+        return themeItemMapper.toMapWithItem(maps);
     }
 
     public List<ThemeItemTO> getItemsByHeaderId(String headerId) {

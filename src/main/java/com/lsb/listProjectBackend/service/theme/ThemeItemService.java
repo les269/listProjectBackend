@@ -2,6 +2,7 @@ package com.lsb.listProjectBackend.service.theme;
 
 import com.lsb.listProjectBackend.domain.theme.CopyThemeItemReqTO;
 import com.lsb.listProjectBackend.domain.theme.ThemeItemMapTO;
+import com.lsb.listProjectBackend.domain.theme.ThemeItemMapWithItemTO;
 import com.lsb.listProjectBackend.domain.theme.ThemeItemTO;
 import com.lsb.listProjectBackend.utils.Global;
 
@@ -19,6 +20,8 @@ public interface ThemeItemService {
     List<ThemeItemTO> getAllThemeItem(Global.ThemeItemType type);
 
     List<ThemeItemMapTO> getAllThemeItemMapByType(Global.ThemeItemType type);
+
+    List<ThemeItemMapWithItemTO> getAllThemeItemMapWithItemByType(Global.ThemeItemType type);
 
     List<ThemeItemTO> getItemsByHeaderId(String headerId);
 
